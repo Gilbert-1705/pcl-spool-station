@@ -268,5 +268,11 @@ int main(int argc, char** argv) {
       }
     }
   }
+  // The screen saver, over the last scene.
+  saverShow(640);
+  settle();
+  lv_obj_invalidate(lv_scr_act());
+  settle();
+  if (!writePng(dir + "/saver.png")) ++failed;
   return failed == 0 ? 0 : 1;
 }

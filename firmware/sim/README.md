@@ -17,7 +17,7 @@ commits.
 
 The scenes are in `main.cpp`: the boot screen (`boot-50`, `boot-100`), setup, pairing, home, home without scale, home without server,
 a chosen spool, the spool list, empty weights, settings, settings with the
-keyboard, language and look. All data in them is made up; addresses come from
+keyboard, language and look, and the screen saver (`saver`). All data in them is made up; addresses come from
 the documentation range `192.0.2.0/24`.
 
 What it does not show: the touch input, the scale, NFC and the network. The

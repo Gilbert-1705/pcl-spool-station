@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 - Station: a boot screen with the project's picture, a spool on a scale and the name. The scale's display counts from 0 to 100 g as the start goes on (display, scale, NFC, files, Wi-Fi, server) and the spool fills with it, so a start that hangs shows where.
+- Station: a screen saver. After five minutes without a touch, a weight change or a tag, the boot picture with the weight on the scale's display, dimmed and moved by a pixel or two every few seconds; 15 seconds later the backlight goes off. A touch, a weight or a tag wakes the screen; the waking touch presses nothing.
+- Station: "Details" on a spool shows manufacturer, material, colour, full and empty spool weight.
 - Station: tare and calibration say whether they worked ("Calibrated: the scale now reads 500 g", or why not).
 - Screen simulator (`firmware/sim`, `make`): draws the station's screens on a PC with the firmware's UI code, LVGL settings and fonts and writes them as PNG files, in English and German. `tools/gen_fonts.py` also runs on its own for it.
 
@@ -20,6 +22,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Station screen: the pairing screen offers the settings instead of a "back" that led to itself, and the setup screen stands in for it while no server is set.
 - Station screen: the busy spinner sits in the top bar instead of over the buttons.
 - Station screen: the top bar with the settings is shown again. Setting the theme removed the screen's column layout, so the content was drawn over the bar and an empty strip was left at the bottom. The layout is set again after every theme, the screen no longer scrolls, and the keyboard lies over the content instead of joining the column.
+- Station screen: the colour of a spool stays in front of its name; a long name wraps beside it.
 - Station screen: the keyboard no longer covers the field it types into; the content ends above it and the field scrolls into view (calibration).
 - Station: without a scale the home screen says "Scale not found – check its cable" instead of showing 0 g. At start the serial console names whether the NAU7802 and the NFC reader answered and which I2C addresses answer on both buses.
 - Station: the NFC reader starts. The ST25R3916 driver needed an interrupt line even on I2C and refused to start without one; the M5Stack Unit NFC has none. `tools/fetch_nfc.py` now applies a small patch to the pinned driver that polls the interrupt registers instead.

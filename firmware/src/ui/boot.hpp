@@ -3,6 +3,8 @@
 // spool fills with it; each step of the start moves the count on.
 #pragma once
 
+#include <lvgl.h>
+
 #include <cstdint>
 
 namespace pss {
@@ -25,5 +27,13 @@ bool bootTick(bool wifi, bool portal, bool online, std::uint32_t nowMs);
 
 // bootEnd removes the boot screen.
 void bootEnd();
+
+// The screen saver shows the same picture with the weight on the scale's
+// display and moves it by a pixel or two now and then.
+void saverShow(float grams);
+void saverTick(float grams, std::uint32_t nowMs);
+bool saverOn();
+// saverHide goes back to the screen back.
+void saverHide(lv_obj_t* back);
 
 }  // namespace pss

@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <lvgl.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -299,13 +301,54 @@ void drawHome(lv_obj_t* c) {
   button(r, (std::string(LV_SYMBOL_LIST " ") + t(T::home_choose_spool)).c_str(), Act::choose_spool);
 }
 
+// The spool's details, shown under its name on request: a screen-only
+// switch, so it needs no trip to the worker.
+bool showDetails = false;
+
+void toggleDetails(lv_event_t*) {
+  showDetails = !showDetails;
+  drawnSignature.clear();  // draw again on the next loop
+}
+
+lv_obj_t* localButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb) {
+  lv_obj_t* btn = lv_btn_create(parent);
+  if (buttonStyle != nullptr) lv_obj_add_style(btn, buttonStyle, 0);
+  lv_obj_t* l = lv_label_create(btn);
+  lv_label_set_text(l, text);
+  lv_obj_center(l);
+  lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, nullptr);
+  return btn;
+}
+
+std::string colourName(const std::string& hex) {
+  // #RRGGBBAA as #RRGGBB; the name of the colour is in the material's name.
+  return hex.size() >= 7 ? hex.substr(0, 7) : hex;
+}
+
+void details(lv_obj_t* c, const SpoolView& s) {
+  auto line = [&](T key, const std::string& value) {
+    if (value.empty()) return;
+    label(c, std::string(t(key)) + ": " + value, &pss_font_20, kMuted);
+  };
+  line(T::spool_detail_brand, s.brand);
+  line(T::spool_detail_type, s.type);
+  line(T::spool_detail_colour, colourName(s.color));
+  if (s.fullG > 0) line(T::spool_detail_full, formatGrams(s.fullG) + " g");
+  if (s.emptyG > 0) line(T::spool_detail_empty, formatGrams(s.emptyG) + " g");
+}
+
 void drawSpool(lv_obj_t* c) {
   if (view.spool) {
     const SpoolView& s = *view.spool;
+    // The colour stays in front of the name; a long name wraps beside it.
     lv_obj_t* head = row(c);
+    lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     swatch(head, s.color, 28);
-    label(head, s.brand + " " + s.material, &pss_font_28);
+    lv_obj_t* name = label(head, s.brand + " " + s.material, &pss_font_28);
+    lv_obj_set_width(name, 0);
+    lv_obj_set_flex_grow(name, 1);
+    if (showDetails) details(c, s);
     label(c, "#" + std::to_string(s.id) + "  " + fmt(T::spool_remaining, formatGrams(s.remainingG)) +
                  (s.location.empty() ? "" : "  · " + s.location),
           &pss_font_20, kMuted);
@@ -329,6 +372,8 @@ void drawSpool(lv_obj_t* c) {
     button(r, (std::string(LV_SYMBOL_SAVE " ") + t(T::spool_book)).c_str(), Act::book);
     button(r, (std::string(LV_SYMBOL_EDIT " ") + t(T::spool_write_tag)).c_str(), Act::write_tag);
     button(r, (std::string(LV_SYMBOL_RIGHT " ") + t(T::spool_assign)).c_str(), Act::choose_slot);
+    localButton(r, (std::string(LV_SYMBOL_LIST " ") + t(showDetails ? T::spool_details_hide : T::spool_details)).c_str(),
+                toggleDetails);
   } else {
     button(r, (std::string(LV_SYMBOL_LIST " ") + t(T::home_choose_spool)).c_str(), Act::choose_spool);
   }
@@ -515,7 +560,8 @@ std::string signature() {
                   view.message.detail + "|" + std::to_string(view.writeBlock) + "|" + view.query +
                   std::to_string(view.inStock) + std::to_string(view.materials.size()) +
                   std::to_string(view.spools.size()) + std::to_string(view.printers.size()) + "|" +
-                  std::to_string(static_cast<int>(view.pairing)) + status.pairCode + status.tlsSeen;
+                  std::to_string(static_cast<int>(view.pairing)) + status.pairCode + status.tlsSeen +
+                  (showDetails ? "|d" : "");
   if (view.spool) {
     s += "|" + std::to_string(view.spool->id) + formatGrams(view.spool->remainingG) + view.spool->tool +
          std::to_string(view.spool->tagged);
@@ -573,6 +619,51 @@ void redraw() {
 
 }  // namespace
 
+namespace {
+
+// The screen saver: after kSaverAfterMs without a touch, a weight change or
+// a tag, the boot picture, dimmed and moving now and then; kDarkAfterMs later
+// the backlight goes off. A touch, a weight or a tag wakes the screen; that
+// first touch only wakes it.
+constexpr std::uint32_t kSaverAfterMs = 5 * 60 * 1000;
+constexpr std::uint32_t kDarkAfterMs = 15 * 1000;
+constexpr float kWakeByG = 3.0F;
+
+float awakeG = 0;
+bool awakeTag = false;
+std::uint32_t saverSince = 0;
+bool dark = false;
+
+void saver(std::uint32_t now) {
+  if (std::fabs(view.grossG - awakeG) >= kWakeByG || view.tagPresent != awakeTag) {
+    awakeG = view.grossG;
+    awakeTag = view.tagPresent;
+    lv_disp_trig_activity(nullptr);
+  }
+  const std::uint32_t idle = lv_disp_get_inactive_time(nullptr);
+  if (!saverOn()) {
+    if (idle < kSaverAfterMs) return;
+    if (keyboard != nullptr) lv_obj_add_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
+    saverShow(view.grossG);
+    displaySetBrightness(static_cast<std::uint8_t>(std::max(10, status.brightness / 5)));
+    saverSince = now;
+    dark = false;
+    return;
+  }
+  if (idle < 1000) {
+    saverHide(root);
+    displaySetBrightness(status.brightness);
+    return;
+  }
+  saverTick(view.grossG, now);
+  if (!dark && now - saverSince >= kDarkAfterMs) {
+    displaySetBrightness(0);
+    dark = true;
+  }
+}
+
+}  // namespace
+
 void uiBegin() {
   // While the boot screen is on show, the screens are drawn on a screen of
   // their own that is loaded when the boot screen is done.
@@ -597,6 +688,7 @@ void uiLoop() {
     lv_scr_load(root);
     bootEnd();
   }
+  if (!bootRunning()) saver(millis());
   lv_timer_handler();
 }
 

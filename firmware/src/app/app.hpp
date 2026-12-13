@@ -55,6 +55,7 @@ struct Status {
   bool nfc = false;
   bool portal = false;
   bool flipped = false;
+  std::uint8_t brightness = 200;  // of the backlight, as set
   std::string stationId;
   std::string server;
   std::string apName;

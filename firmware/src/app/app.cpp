@@ -289,6 +289,7 @@ void appStart() {
   lock = xSemaphoreCreateMutex();
   actions = xQueueCreate(16, sizeof(Action));
 
+  status.brightness = config.brightness;
   displayBegin(config.flipped, config.brightness);
   bootBegin();
   bootProgress(15);
