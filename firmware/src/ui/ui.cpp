@@ -166,6 +166,19 @@ bool aboutAfterBoot = false;
 int versionTaps = 0;
 std::uint32_t lastVersionTap = 0;
 
+// Calibration is a page of the settings, drawn by the screen alone.
+bool showCalibrate = false;
+
+void openCalibrate(lv_event_t*) {
+  showCalibrate = true;
+  drawnSignature.clear();
+}
+
+void closeCalibrate(lv_event_t*) {
+  showCalibrate = false;
+  drawnSignature.clear();
+}
+
 void closeAbout(lv_event_t*) {
   showAbout = false;
   drawnSignature.clear();
@@ -274,6 +287,8 @@ void topBar(const std::string& title, bool backButton) {
 
   if (backButton && showAbout) {
     localButton(bar, LV_SYMBOL_LEFT, closeAbout);
+  } else if (backButton && showCalibrate) {
+    localButton(bar, LV_SYMBOL_LEFT, closeCalibrate);
   } else if (backButton) {
     button(bar, LV_SYMBOL_LEFT, Act::back);
   }
@@ -357,6 +372,67 @@ void drawHome(lv_obj_t* c) {
   }
 }
 
+// Tiles: equal buttons in a row, an icon over a short text, as on a
+// printer's touch screen. n is how many share the row's width.
+lv_obj_t* tileRow(lv_obj_t* c) {
+  lv_obj_t* r = row(c);
+  lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW_WRAP);
+  lv_obj_set_style_pad_gap(r, 8, 0);
+  return r;
+}
+
+lv_obj_t* tileShape(lv_obj_t* btn, const char* icon, const char* text, int n) {
+  constexpr int kInner = board::width - 2 * 10;  // content width
+  lv_obj_set_size(btn, (kInner - (n - 1) * 8) / n, 84);
+  lv_obj_set_style_pad_all(btn, 4, 0);
+  lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_gap(btn, 2, 0);
+  lv_obj_t* first = lv_obj_get_child(btn, 0);
+  if (first != nullptr) lv_obj_del(first);  // the label button() made
+  lv_obj_t* i = lv_label_create(btn);
+  lv_label_set_text(i, icon);
+  lv_obj_set_style_text_font(i, &pss_font_28, 0);
+  lv_obj_t* l = lv_label_create(btn);
+  lv_label_set_text(l, text);
+  lv_obj_set_style_text_font(l, &pss_font_16, 0);
+  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(l, LV_PCT(100));
+  return btn;
+}
+
+lv_obj_t* tile(lv_obj_t* r, const char* icon, const char* text, int n, Act act) {
+  return tileShape(button(r, "", act), icon, text, n);
+}
+
+lv_obj_t* tileLocal(lv_obj_t* r, const char* icon, const char* text, int n, lv_event_cb_t cb) {
+  return tileShape(localButton(r, "", cb), icon, text, n);
+}
+
+// markTile shows a switch that is on: a light frame and a tick in the
+// corner. Off, the tile looks like any other.
+void markTile(lv_obj_t* tile, bool on) {
+  if (!on) return;
+  lv_obj_set_style_border_width(tile, 3, 0);
+  lv_obj_set_style_border_color(tile, kText, 0);
+  lv_obj_t* tick = lv_label_create(tile);
+  lv_label_set_text(tick, LV_SYMBOL_OK);
+  lv_obj_set_style_text_font(tick, &pss_font_16, 0);
+  lv_obj_add_flag(tick, LV_OBJ_FLAG_FLOATING);
+  lv_obj_align(tick, LV_ALIGN_TOP_RIGHT, 0, 0);
+}
+
+// spacer takes the free height, so what follows sits at the bottom.
+void spacer(lv_obj_t* c) {
+  lv_obj_t* s = lv_obj_create(c);
+  lv_obj_remove_style_all(s);
+  lv_obj_set_width(s, 1);
+  lv_obj_set_flex_grow(s, 1);
+}
+
+void drawCalibrate(lv_obj_t* c);
+
 // The spool's details, shown under its name on request: a screen-only
 // switch, so it needs no trip to the worker.
 bool showDetails = false;
@@ -390,40 +466,65 @@ void drawSpool(lv_obj_t* c) {
     lv_obj_t* head = row(c);
     lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    swatch(head, s.color, 28);
+    lv_obj_set_style_pad_gap(head, 10, 0);
+    swatch(head, s.color, 30);
     lv_obj_t* name = label(head, s.brand + " " + s.material, &pss_font_28);
     lv_obj_set_width(name, 0);
     lv_obj_set_flex_grow(name, 1);
+
+    // What the spool holds on the left, what the scale says on the right.
+    lv_obj_t* mid = row(c);
+    lv_obj_set_flex_flow(mid, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(mid, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t* info = lv_obj_create(mid);
+    lv_obj_remove_style_all(info);
+    lv_obj_set_flex_flow(info, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_gap(info, 2, 0);
+    lv_obj_set_size(info, 0, LV_SIZE_CONTENT);
+    lv_obj_set_flex_grow(info, 1);
+    label(info, fmt(T::spool_remaining, formatGrams(s.remainingG)), &pss_font_20);
+    label(info, "#" + std::to_string(s.id) + (s.location.empty() ? "" : "  · " + s.location), &pss_font_16, kMuted);
+    if (!s.tool.empty()) label(info, fmt(T::spool_in_tool, s.toolPrinter, s.tool), &pss_font_16, kMuted);
+    if (view.tagPresent && view.tagRead) {
+      T key = T::spool_tag_unknown;
+      if (view.tagMatch == "link" || view.tagMatch == "instance") key = T::spool_tag_linked;
+      else if (view.tagFormat == "blank") key = T::spool_tag_blank;
+      else if (view.tagFormat == "foreign") key = T::spool_tag_foreign;
+      label(info, std::string(LV_SYMBOL_OK " ") + t(key), &pss_font_16, kMuted);
+    }
+    lv_obj_t* w = row(mid);
+    lv_obj_set_flex_flow(w, LV_FLEX_FLOW_ROW);
+    // Room for four digits, "g" and the tick, so a heavy spool does not
+    // push the weight under the text beside it.
+    lv_obj_set_width(w, 250);
+    lv_obj_set_flex_align(w, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    weightLabel = label(w, formatGrams(view.grossG) + " g", &pss_font_56);
+    steadyLabel = label(w, view.stable ? LV_SYMBOL_OK : "", &pss_font_28, kSuccess);
+    // Their row takes its width from them, so they must not take theirs from it.
+    lv_obj_set_style_max_width(weightLabel, LV_COORD_MAX, 0);
+    lv_obj_set_style_max_width(steadyLabel, LV_COORD_MAX, 0);
+
     if (showDetails) details(c, s);
-    label(c, "#" + std::to_string(s.id) + "  " + fmt(T::spool_remaining, formatGrams(s.remainingG)) +
-                 (s.location.empty() ? "" : "  · " + s.location),
-          &pss_font_20, kMuted);
-    if (!s.tool.empty()) label(c, fmt(T::spool_in_tool, s.toolPrinter, s.tool), &pss_font_20, kMuted);
-  } else if (!view.tagMaterial.empty()) {
-    label(c, view.tagMaterial, &pss_font_28);
+    spacer(c);
+    lv_obj_t* r = tileRow(c);
+    tile(r, LV_SYMBOL_SAVE, t(T::spool_book), 4, Act::book);
+    tile(r, LV_SYMBOL_EDIT, t(T::spool_write_tag), 4, Act::write_tag);
+    tile(r, LV_SYMBOL_RIGHT, t(T::spool_assign), 4, Act::choose_slot);
+    markTile(tileLocal(r, LV_SYMBOL_LIST, t(T::spool_details), 4, toggleDetails), showDetails);
+    return;
   }
 
+  // A tag of a material without a spool here yet.
+  lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  if (!view.tagMaterial.empty()) {
+    lv_obj_t* m = label(c, view.tagMaterial, &pss_font_28);
+    lv_obj_set_style_text_align(m, LV_TEXT_ALIGN_CENTER, 0);
+  }
   weightBlock(c);
-
-  if (view.tagPresent && view.tagRead) {
-    T key = T::spool_tag_unknown;
-    if (view.tagMatch == "link" || view.tagMatch == "instance") key = T::spool_tag_linked;
-    else if (view.tagFormat == "blank") key = T::spool_tag_blank;
-    else if (view.tagFormat == "foreign") key = T::spool_tag_foreign;
-    label(c, std::string(LV_SYMBOL_OK " ") + t(key) + "  " + view.tagUid, &pss_font_16, kMuted);
-  }
-
+  lv_obj_set_flex_align(lv_obj_get_child(c, -1), LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
   lv_obj_t* r = row(c);
-  if (view.spool) {
-    button(r, (std::string(LV_SYMBOL_SAVE " ") + t(T::spool_book)).c_str(), Act::book);
-    button(r, (std::string(LV_SYMBOL_EDIT " ") + t(T::spool_write_tag)).c_str(), Act::write_tag);
-    button(r, (std::string(LV_SYMBOL_RIGHT " ") + t(T::spool_assign)).c_str(), Act::choose_slot);
-    localButton(r, (std::string(LV_SYMBOL_LIST " ") + t(showDetails ? T::spool_details_hide : T::spool_details)).c_str(),
-                toggleDetails);
-  } else {
-    button(r, (std::string(LV_SYMBOL_LIST " ") + t(T::home_choose_spool)).c_str(), Act::choose_spool);
-  }
-  button(r, LV_SYMBOL_HOME, Act::home);
+  lv_obj_set_flex_align(r, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  button(r, (std::string(LV_SYMBOL_LIST " ") + t(T::home_choose_spool)).c_str(), Act::choose_spool);
 }
 
 void drawMaterials(lv_obj_t* c) {
@@ -501,7 +602,38 @@ void drawWriting(lv_obj_t* c) {
   label(c, step, &pss_font_20, kMuted);
 }
 
+// A section heading in the settings.
+void section(lv_obj_t* c, T key) {
+  lv_obj_t* l = label(c, t(key), &pss_font_16, kMuted);
+  lv_obj_set_style_pad_top(l, 4, 0);
+}
+
 void drawSettings(lv_obj_t* c) {
+  if (showCalibrate) {
+    drawCalibrate(c);
+    return;
+  }
+  section(c, T::settings_section_scale);
+  lv_obj_t* r = tileRow(c);
+  tile(r, LV_SYMBOL_DOWN, t(T::settings_tare), 3, Act::tare);
+  tileLocal(r, LV_SYMBOL_EDIT, t(T::settings_calibrate), 3, openCalibrate);
+  lv_obj_t* autoBook = tile(r, LV_SYMBOL_SAVE, t(T::settings_auto_book), 3, Act::toggle_auto_book);
+  markTile(autoBook, status.autoBook);
+
+  section(c, T::settings_section_screen);
+  lv_obj_t* r2 = tileRow(c);
+  tile(r2, LV_SYMBOL_EYE_OPEN, t(T::settings_look), 3, Act::open_look);
+  tile(r2, LV_SYMBOL_LOOP, t(T::settings_rotate), 3, Act::flip);
+
+  section(c, T::settings_section_station);
+  lv_obj_t* r3 = tileRow(c);
+  tile(r3, LV_SYMBOL_WIFI, t(T::settings_network), 3, Act::open_portal);
+  tile(r3, LV_SYMBOL_POWER, t(T::settings_restart), 3, Act::restart);
+  if (status.portal) {
+    label(c, fmt(T::setup_portal, status.apName), &pss_font_16, kAccentText);
+    label(c, fmt(T::setup_portal_pass, status.apPass), &pss_font_16, kAccentText);
+  }
+
   lv_obj_t* station =
       label(c, std::string(t(T::settings_station)) + ": " + status.stationId + "  (" + status.version + ")",
             &pss_font_16, kMuted);
@@ -510,27 +642,22 @@ void drawSettings(lv_obj_t* c) {
   label(c, std::string(t(T::settings_server)) + ": " + (status.server.empty() ? "-" : status.server), &pss_font_16,
         kMuted);
   if (!status.tlsSeen.empty()) label(c, fmt(T::settings_cert, status.tlsSeen), &pss_font_16, kMuted);
+}
+
+// Calibration in two steps, with the live weight between them.
+void drawCalibrate(lv_obj_t* c) {
+  lv_obj_t* r0 = row(c);
+  lv_obj_set_flex_align(r0, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_t* s1 = label(r0, t(T::calib_step1), &pss_font_20);
+  lv_obj_set_width(s1, LV_PCT(62));
+  button(r0, (std::string(LV_SYMBOL_DOWN " ") + t(T::settings_tare)).c_str(), Act::tare);
   weightBlock(c);
-
-  lv_obj_t* r = row(c);
-  button(r, (std::string(LV_SYMBOL_EYE_OPEN " ") + t(T::settings_look)).c_str(), Act::open_look);
-  button(r, t(T::settings_tare), Act::tare);
-  button(r, t(T::settings_rotate), Act::flip);
-  button(r, (std::string(status.autoBook ? LV_SYMBOL_OK " " : LV_SYMBOL_CLOSE " ") + t(T::settings_auto_book)).c_str(),
-         Act::toggle_auto_book);
-
-  label(c, t(T::settings_calibrate_hint), &pss_font_16, kMuted);
+  lv_obj_set_flex_align(lv_obj_get_child(c, -1), LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+  label(c, t(T::calib_step2), &pss_font_20);
   lv_obj_t* r2 = row(c);
+  lv_obj_set_flex_align(r2, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_t* g = textField(r2, "", "g", true);
-  button(r2, t(T::settings_calibrate), Act::calibrate, 0, 0, 0, g);
-
-  lv_obj_t* r3 = row(c);
-  button(r3, (std::string(LV_SYMBOL_WIFI " ") + t(T::settings_network)).c_str(), Act::open_portal);
-  button(r3, (std::string(LV_SYMBOL_REFRESH " ") + t(T::settings_restart)).c_str(), Act::restart);
-  if (status.portal) {
-    label(c, fmt(T::setup_portal, status.apName), &pss_font_16, kAccentText);
-    label(c, fmt(T::setup_portal_pass, status.apPass), &pss_font_16, kAccentText);
-  }
+  button(r2, (std::string(LV_SYMBOL_OK " ") + t(T::settings_calibrate)).c_str(), Act::calibrate, 0, 0, 0, g);
 }
 
 void drawAbout(lv_obj_t* c) {
@@ -620,7 +747,7 @@ std::string signature() {
                   std::to_string(view.inStock) + std::to_string(view.materials.size()) +
                   std::to_string(view.spools.size()) + std::to_string(view.printers.size()) + "|" +
                   std::to_string(static_cast<int>(view.pairing)) + status.pairCode + status.tlsSeen +
-                  (showDetails ? "|d" : "") + (showAbout ? "|a" : "") + (status.autoBook ? "|b" : "");
+                  (showDetails ? "|d" : "") + (showAbout ? "|a" : "") + (showCalibrate ? "|c" : "") + (status.autoBook ? "|b" : "");
   if (view.spool) {
     s += "|" + std::to_string(view.spool->id) + formatGrams(view.spool->remainingG) + view.spool->tool +
          std::to_string(view.spool->tagged);
@@ -639,8 +766,13 @@ void redraw() {
   const bool setup = !status.wifi && status.portal && status.server.empty() &&
                      (view.screen == Screen::home || view.screen == Screen::pairing);
   // The About page lives only on the settings screen.
-  if (view.screen != Screen::settings) showAbout = false;
-  const char* title = showAbout ? t(T::settings_about) : titleOf(view.screen);
+  if (view.screen != Screen::settings) {
+    showAbout = false;
+    showCalibrate = false;
+  }
+  const char* title = showAbout       ? t(T::settings_about)
+                      : showCalibrate ? t(T::settings_calibrate)
+                                      : titleOf(view.screen);
   topBar(setup ? t(T::setup_title)
                : title != nullptr ? title
                                   : (view.stationName.empty() ? t(T::home_title) : view.stationName.c_str()),

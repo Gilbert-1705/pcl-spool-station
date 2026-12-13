@@ -340,6 +340,10 @@ const std::vector<Scene>& scenes() {
          s.pairCode = "123456";
        }},
       {"home", [](View&, Status&) {}},
+      {"settings-auto", [](View& v, Status& s) {
+         v.screen = Screen::settings;
+         s.autoBook = true;
+       }},
       {"home-no-scale", [](View&, Status& s) { s.scale = false; }},
       {"home-offline",
        [](View& v, Status&) {
@@ -360,7 +364,8 @@ const std::vector<Scene>& scenes() {
        }},
       {"empty-weight", [](View& v, Status&) { v.screen = Screen::empty_weight; }},
       {"settings", [](View& v, Status&) { v.screen = Screen::settings; }},
-      {"settings-keyboard", [](View& v, Status&) { v.screen = Screen::settings; }, true},
+      {"calibrate", [](View& v, Status&) { v.screen = Screen::settings; }, false, "Calibrate|Kalibrieren"},
+      {"calibrate-keyboard", [](View& v, Status&) { v.screen = Screen::settings; }, true, "Calibrate|Kalibrieren"},
       {"look", [](View& v, Status&) { v.screen = Screen::look; }},
       {"about", [](View& v, Status&) { v.screen = Screen::settings; }, false, nullptr, nullptr, sevenTaps},
       {"spool-details", [](View& v, Status&) {
@@ -368,7 +373,7 @@ const std::vector<Scene>& scenes() {
          v.spool = spool(67, 640);
          v.grossG = 890;
          v.stable = true;
-       }, false, "Details", "Less|Weniger"},
+       }, false, "Details", "Details"},
   };
   return list;
 }
