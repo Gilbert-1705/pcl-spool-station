@@ -677,6 +677,31 @@ void test_back_and_home() {
   TEST_ASSERT_FALSE(f.view().tagPresent);
 }
 
+void test_server_url_as_typed() {
+  TEST_ASSERT_EQUAL_STRING("https://connect.example", normalizeServerUrl("Https://Connect.Example/").c_str());
+  TEST_ASSERT_EQUAL_STRING("http://192.0.2.10:8080", normalizeServerUrl("  HTTP://192.0.2.10:8080  ").c_str());
+  TEST_ASSERT_EQUAL_STRING("https://connect.example/Base/Path",
+                           normalizeServerUrl("https://CONNECT.example/Base/Path//").c_str());
+  TEST_ASSERT_EQUAL_STRING("", normalizeServerUrl("Ftp://connect.example").c_str());
+  TEST_ASSERT_EQUAL_STRING("", normalizeServerUrl("connect.example").c_str());
+  TEST_ASSERT_EQUAL_STRING("", normalizeServerUrl("   ").c_str());
+}
+
+void test_back_from_look_goes_where_it_came_from() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  // From the setup screen (home while there is no server yet).
+  f.openLook();
+  f.back();
+  TEST_ASSERT_EQUAL(Screen::home, f.view().screen);
+  // From the settings.
+  f.openSettings();
+  f.openLook();
+  f.back();
+  TEST_ASSERT_EQUAL(Screen::settings, f.view().screen);
+}
+
 const char* kFrench = R"({"format":"pss-lang/1","code":"fr","name":"Français","texts":{"home_title":"Balance"}})";
 const char* kOcean = R"({"format":"pss-skin/1","id":"ocean","name":"Ocean","colors":{"accent":"#1E88E5"}})";
 
@@ -773,6 +798,8 @@ int main(int, char**) {
   RUN_TEST(test_slot_and_take_out);
   RUN_TEST(test_state_posts_and_page_selection);
   RUN_TEST(test_back_and_home);
+  RUN_TEST(test_server_url_as_typed);
+  RUN_TEST(test_back_from_look_goes_where_it_came_from);
   RUN_TEST(test_language_and_skin_from_the_server);
   RUN_TEST(test_choice_offline_wins_on_the_next_hello);
   return UNITY_END();

@@ -132,6 +132,10 @@ lv_obj_t* label(lv_obj_t* parent, const std::string& text, const lv_font_t* font
   lv_label_set_text(l, text.c_str());
   lv_obj_set_style_text_font(l, font, 0);
   lv_obj_set_style_text_color(l, color, 0);
+  // Long texts wrap at the width of their parent instead of running off the
+  // screen; short ones keep their own width.
+  lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_max_width(l, LV_PCT(100), 0);
   return l;
 }
 

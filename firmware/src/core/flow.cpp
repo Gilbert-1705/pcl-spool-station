@@ -408,7 +408,9 @@ void Flow::back() {
       show(Screen::materials);
       break;
     case Screen::look:
-      show(Screen::settings);
+      // Back to where it was opened: the settings, or the setup screen
+      // (which is the home screen while the station has no server yet).
+      show(before_ == Screen::settings ? Screen::settings : Screen::home);
       break;
     case Screen::materials:
     case Screen::settings:
