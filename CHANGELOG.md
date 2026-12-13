@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Station screen: long texts wrap at the screen width instead of being cut off (setup, pairing and settings hints).
 - Station screen: the pairing screen offers the settings instead of a "back" that led to itself, and the setup screen stands in for it while no server is set.
 - Station screen: the busy spinner sits in the top bar instead of over the buttons.
+- Station screen: the top bar with the settings is shown again. Setting the theme removed the screen's column layout, so the content was drawn over the bar and an empty strip was left at the bottom. The layout is set again after every theme, the screen no longer scrolls, and the keyboard lies over the content instead of joining the column.
 - Station: "Prusa Connect not reachable" says where it failed (DNS and host name, address and port, TLS error) and logs it with the free memory on the serial console.
 - The extension needs the server's record store and now says so: the manifest requires `core-state.get`, `put`, `list` and `delete`, so Prusa Connect Local does not start it without a record backend (`RESOURCE_RECORDS_UNSERVED`) instead of starting it and failing every request. The README shows how to declare one. A record store that fails answers the new code `station/STORE_UNAVAILABLE` (503) instead of `station/BAD_REQUEST`, without the host's error text.
 

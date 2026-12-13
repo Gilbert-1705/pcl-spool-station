@@ -52,6 +52,15 @@ lv_color_t kSuccess;
 lv_color_t kBar;
 std::string appliedSkin;
 
+// layoutRoot stacks the bar and the content in a column that fills the screen
+// exactly; the screen itself never scrolls, so the bar stays in place.
+void layoutRoot() {
+  lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_all(root, 0, 0);
+  lv_obj_set_style_pad_gap(root, 0, 0);
+  lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+}
+
 void applySkin(const Skin& skin) {
   const std::string key = skin.id + std::to_string(skin.accent) + std::to_string(skin.background) +
                           std::to_string(skin.text) + std::to_string(skin.secondary);
@@ -78,9 +87,14 @@ void applySkin(const Skin& skin) {
   if (!made) {
     lv_style_init(&button);
     lv_style_init(&screen);
-    lv_obj_add_style(root, &screen, 0);
     made = true;
   }
+  // Setting a theme strips the screen of its styles, local ones included:
+  // the column layout that puts the bar above the content went with them, and
+  // the content slid up over the bar. Put both back after every theme.
+  lv_obj_remove_style(root, &screen, 0);
+  lv_obj_add_style(root, &screen, 0);
+  layoutRoot();
   lv_style_set_text_color(&button, kOnAccent);
   lv_style_set_bg_color(&screen, lv_color_hex(skin.background));
   lv_style_set_bg_opa(&screen, LV_OPA_COVER);
@@ -532,6 +546,9 @@ void redraw() {
   }
 
   keyboard = lv_keyboard_create(root);
+  // The keyboard lies over the lower half instead of joining the column.
+  lv_obj_add_flag(keyboard, LV_OBJ_FLAG_FLOATING);
+  lv_obj_align(keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_obj_add_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_event_cb(keyboard, hideKeyboard, LV_EVENT_ALL, nullptr);
 }
@@ -540,9 +557,7 @@ void redraw() {
 
 void uiBegin() {
   root = lv_scr_act();
-  lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_all(root, 0, 0);
-  lv_obj_set_style_pad_gap(root, 0, 0);
+  layoutRoot();
   applySkin(view.skin);
 }
 
