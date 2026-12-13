@@ -11,7 +11,19 @@ Es besteht aus zwei Teilen, beide in diesem Repository:
 
 Die Station weiß nichts über Materialien oder Datenbanken. Die Logik steckt in der Erweiterung, direkt neben Materials. Siehe [docs/architecture.md](docs/architecture.md) und die [Geräte-API](docs/device-api.md) (englisch).
 
-Stand: **frühe Entwicklung (0.2.0, nicht veröffentlicht)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**, geprüft gegen die Materials-API 0.3.1. Die Erweiterung ist gegen ein nachgebautes Materials und die OpenPrintTag-Beispiel-Tags getestet, die Logik der Firmware nativ; die Firmware baut für den ESP32-S3. Die Erweiterung lief auf Prusa Connect Local 0.1.0-beta.3 gegen eine simulierte Station. **Die Firmware lief noch nicht auf der Hardware.**
+Stand: **frühe Entwicklung (0.2.0, nicht veröffentlicht)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**, geprüft gegen die Materials-API 0.3.1. Die Erweiterung ist gegen ein nachgebautes Materials und die OpenPrintTag-Beispiel-Tags getestet, die Logik der Firmware nativ; die Firmware baut für den ESP32-S3. Die Erweiterung lief auf Prusa Connect Local 0.1.0-beta.3 gegen eine simulierte Station. Die Firmware ist auf der Station gestartet: Display, Touch, WLAN, Kopplung, Waage und NFC-Leser laufen an. Wiegen, Kalibrieren sowie Lesen und Schreiben von Tags an der Hardware werden gerade getestet.
+
+## Bildschirme
+
+<p align="center"><img src="docs/screens/boot.png" width="480" alt="Startbildschirm: eine Spule auf einer Waage, das Display der Waage zählt beim Start bis 100 g"></p>
+
+| | |
+|---|---|
+| ![Start](docs/screens/de/home.png) | ![Eine Spule](docs/screens/de/spool.png) |
+| ![Spulen eines Materials](docs/screens/de/spools.png) | ![Einstellungen](docs/screens/de/settings.png) |
+| ![Einrichtung](docs/screens/de/setup.png) | ![Kopplung](docs/screens/de/pairing.png) |
+
+Gezeichnet vom Bildschirm-Simulator aus dem Code der Firmware (`cd firmware/sim && make docs`), mit erfundenen Daten. Der Startbildschirm zählt bis 100 g, während die Station startet; nach fünf Minuten ohne Bedienung zeigt sie dasselbe Bild als Bildschirmschoner.
 
 ## Funktionsweise
 
@@ -93,6 +105,8 @@ Sprache und Aussehen lassen sich an der Station (Einstellungen → Sprache und A
 make test       # Go-Tests der Erweiterung, native Tests der Firmware
 make check      # Typprüfung der Seite
 make assets     # nach Änderungen an firmware/lang/*.json oder firmware/skins/*.json
+cd firmware/sim && make        # Bildschirme der Station am PC zeichnen (out/*.png)
+cd firmware/sim && make docs   # und die Bilder in docs/screens erneuern
 ```
 
 Benötigt werden Go 1.26, Node 22, pnpm 11, Python 3 und PlatformIO 6.1.

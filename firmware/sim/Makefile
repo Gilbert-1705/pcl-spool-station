@@ -26,7 +26,7 @@ CXXFLAGS:= -std=gnu++17 -O1 -Wall -DLV_CONF_INCLUDE_SIMPLE -I$(FW)/include -Istu
 FONTS   := $(addprefix $(FW)/src/ui/fonts/pss_font_,16.c 20.c 28.c 40.c 56.c)
 SRCS    := main.cpp $(FW)/src/ui/ui.cpp $(FW)/src/ui/boot.cpp $(wildcard $(FW)/src/core/*.cpp)
 
-.PHONY: all clean
+.PHONY: all clean docs
 all: $(DEPS)/sim
 	rm -rf $(OUT) && mkdir -p $(OUT)
 	$(DEPS)/sim $(OUT)
@@ -58,3 +58,14 @@ $(DEPS)/sim: $(DEPS)/liblvgl.a $(AJ)/.ok $(SRCS) $(wildcard $(FW)/src/*/*.hpp) s
 
 clean:
 	rm -rf $(OBJ) $(DEPS)/liblvgl.a $(DEPS)/sim $(OUT)
+
+# The pictures in the documentation (docs/screens), drawn again from this
+# simulator: the boot animation and a few screens in English and German.
+DOCS    := ../../docs/screens
+SHOTS   := setup pairing home spool spools settings
+.PHONY: docs
+docs: all
+	mkdir -p $(DOCS)/en $(DOCS)/de
+	cp $(OUT)/boot-animated.png $(DOCS)/boot.png
+	cp $(OUT)/saver.png $(DOCS)/saver.png
+	for s in $(SHOTS); do cp $(OUT)/en-$$s.png $(DOCS)/en/$$s.png; cp $(OUT)/de-$$s.png $(DOCS)/de/$$s.png; done

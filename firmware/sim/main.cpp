@@ -10,6 +10,7 @@
 #include <zlib.h>
 
 #include <cstdint>
+#include <algorithm>
 #include <cstdio>
 #include <functional>
 #include <string>
@@ -112,6 +113,105 @@ bool writePng(const std::string& path) {
   return std::fclose(f) == 0;
 }
 
+// An animation as APNG: the first frame whole, every further one only the
+// rectangle that changed. Browsers and GitHub show it moving; other viewers
+// show the first frame.
+struct Frame {
+  std::vector<std::uint8_t> rgb;
+  int delayMs;
+};
+
+void put16(std::vector<std::uint8_t>& v, std::uint16_t x) {
+  v.push_back(static_cast<std::uint8_t>(x >> 8));
+  v.push_back(static_cast<std::uint8_t>(x));
+}
+
+bool deflateRows(const std::vector<std::uint8_t>& img, int x0, int y0, int w, int h, std::vector<std::uint8_t>& z) {
+  std::vector<std::uint8_t> raw;
+  raw.reserve(static_cast<std::size_t>(h) * (w * 3 + 1));
+  for (int y = y0; y < y0 + h; ++y) {
+    raw.push_back(0);
+    const auto row = img.begin() + (static_cast<long>(y) * W + x0) * 3;
+    raw.insert(raw.end(), row, row + static_cast<long>(w) * 3);
+  }
+  uLongf size = compressBound(static_cast<uLong>(raw.size()));
+  z.resize(size);
+  if (compress2(z.data(), &size, raw.data(), static_cast<uLong>(raw.size()), 9) != Z_OK) return false;
+  z.resize(size);
+  return true;
+}
+
+bool writeApng(const std::string& path, const std::vector<Frame>& frames) {
+  // Frames that change nothing lengthen the one before.
+  std::vector<Frame> list;
+  for (const Frame& f : frames) {
+    if (!list.empty() && list.back().rgb == f.rgb) {
+      list.back().delayMs += f.delayMs;
+    } else {
+      list.push_back(f);
+    }
+  }
+  std::FILE* out = std::fopen(path.c_str(), "wb");
+  if (out == nullptr) return false;
+  static const std::uint8_t sig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+  std::fwrite(sig, 1, sizeof sig, out);
+  std::vector<std::uint8_t> ihdr;
+  put32(ihdr, W);
+  put32(ihdr, H);
+  ihdr.insert(ihdr.end(), {8, 2, 0, 0, 0});
+  chunk(out, "IHDR", ihdr);
+  std::vector<std::uint8_t> actl;
+  put32(actl, static_cast<std::uint32_t>(list.size()));
+  put32(actl, 0);  // play for ever
+  chunk(out, "acTL", actl);
+
+  std::uint32_t seq = 0;
+  for (std::size_t i = 0; i < list.size(); ++i) {
+    int x0 = 0, y0 = 0, x1 = W - 1, y1 = H - 1;
+    if (i > 0) {
+      x0 = W; y0 = H; x1 = -1; y1 = -1;
+      const auto& a = list[i - 1].rgb;
+      const auto& b = list[i].rgb;
+      for (int y = 0; y < H; ++y) {
+        for (int x = 0; x < W; ++x) {
+          const std::size_t k = (static_cast<std::size_t>(y) * W + x) * 3;
+          if (a[k] != b[k] || a[k + 1] != b[k + 1] || a[k + 2] != b[k + 2]) {
+            x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y);
+          }
+        }
+      }
+    }
+    const int w = x1 - x0 + 1;
+    const int h = y1 - y0 + 1;
+    std::vector<std::uint8_t> fctl;
+    put32(fctl, seq++);
+    put32(fctl, static_cast<std::uint32_t>(w));
+    put32(fctl, static_cast<std::uint32_t>(h));
+    put32(fctl, static_cast<std::uint32_t>(x0));
+    put32(fctl, static_cast<std::uint32_t>(y0));
+    put16(fctl, static_cast<std::uint16_t>(list[i].delayMs));
+    put16(fctl, 1000);
+    fctl.push_back(0);  // dispose: none
+    fctl.push_back(0);  // blend: source
+    chunk(out, "fcTL", fctl);
+    std::vector<std::uint8_t> z;
+    if (!deflateRows(list[i].rgb, x0, y0, w, h, z)) {
+      std::fclose(out);
+      return false;
+    }
+    if (i == 0) {
+      chunk(out, "IDAT", z);
+    } else {
+      std::vector<std::uint8_t> fdat;
+      put32(fdat, seq++);
+      fdat.insert(fdat.end(), z.begin(), z.end());
+      chunk(out, "fdAT", fdat);
+    }
+  }
+  chunk(out, "IEND", {});
+  return std::fclose(out) == 0;
+}
+
 // settle lets the UI pick up the new View and LVGL draw it.
 void settle() {
   for (int i = 0; i < 30; ++i) {
@@ -131,7 +231,7 @@ lv_obj_t* findTextarea(lv_obj_t* o) {
 SpoolView spool(std::int64_t id, float left) {
   SpoolView s;
   s.id = id;
-  s.material = "Example PETG Black";
+  s.material = "PETG Black";
   s.brand = "Example";
   s.type = "PETG";
   s.color = "#1A1A1AFF";
@@ -224,7 +324,19 @@ int main(int argc, char** argv) {
   lv_disp_drv_register(&drv);
 
   int failed = 0;
-  // The boot screen: part way and full, then on to the scenes.
+  // The boot screen as an animation: the count runs to 100 g, holds, and
+  // starts again. Then a still part way, then on to the scenes.
+  bootBegin();
+  {
+    std::vector<Frame> frames;
+    frames.push_back({rgb, 700});
+    for (int g = 2; g <= 100; g += 2) {
+      bootProgress(g);
+      frames.push_back({rgb, g == 100 ? 1800 : 30});
+    }
+    if (!writeApng(dir + "/boot-animated.png", frames)) ++failed;
+  }
+  bootEnd();
   bootBegin();
   bootProgress(50);
   lv_obj_invalidate(lv_scr_act());
