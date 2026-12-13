@@ -11,7 +11,7 @@ Es besteht aus zwei Teilen, beide in diesem Repository:
 
 Die Station weiß nichts über Materialien oder Datenbanken. Die Logik steckt in der Erweiterung, direkt neben Materials. Siehe [docs/architecture.md](docs/architecture.md) und die [Geräte-API](docs/device-api.md) (englisch).
 
-Stand: **frühe Entwicklung (0.2.0, nicht veröffentlicht)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**, geprüft gegen die Materials-API 0.3.1. Die Erweiterung ist gegen ein nachgebautes Materials und die OpenPrintTag-Beispiel-Tags getestet, die Logik der Firmware nativ; die Firmware baut für den ESP32-S3. **Auf der Hardware und an einem laufenden Prusa Connect Local lief noch nichts.**
+Stand: **frühe Entwicklung (0.2.0, nicht veröffentlicht)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**, geprüft gegen die Materials-API 0.3.1. Die Erweiterung ist gegen ein nachgebautes Materials und die OpenPrintTag-Beispiel-Tags getestet, die Logik der Firmware nativ; die Firmware baut für den ESP32-S3. Die Erweiterung lief auf Prusa Connect Local 0.1.0-beta.3 gegen eine simulierte Station. **Die Firmware lief noch nicht auf der Hardware.**
 
 ## Funktionsweise
 
@@ -31,7 +31,7 @@ Stand: **frühe Entwicklung (0.2.0, nicht veröffentlicht)**. Gebaut gegen Prusa
 | NFC | M5Stack Unit NFC (ST25R3916) an SDA 13, SCL 14, I2C-Adresse 0x50 |
 | Tags | NXP ICODE SLIX2 (ISO 15693), wie bei OpenPrintTag |
 | Gehäuse | Die Druckteile von [OpenTag Station](https://www.printables.com/model/1885872-opentag-station) von 76cb auf Printables (nicht Teil dieses Repositorys) |
-| Server | Prusa Connect Local v0.1.0-beta.3 oder neuer mit der Erweiterung Materials |
+| Server | Prusa Connect Local v0.1.0-beta.3 oder neuer mit der Erweiterung Materials und einem Record-Store (siehe unten) |
 
 ## Erweiterung installieren
 
@@ -44,7 +44,18 @@ make release    # baut extension/release/spool-station/ und extension/release/sp
 prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.0 -from extension/release/spool-station -approve
 ```
 
-Den Aufruf von `com.github.aux.prusa3d.materials` freigeben. Die Seite erscheint unter Extensions als **Spool station**. Änderungen stehen in [CHANGELOG.md](CHANGELOG.md).
+Den Aufruf von `com.github.aux.prusa3d.materials` freigeben. Die Seite erscheint unter Extensions als **Spool station**.
+
+Die Erweiterung legt Stationen, Kopplungen, Sprachen und Skins im Record-Store des Servers ab. Prusa Connect Local stellt ihn nur bereit, wenn ein Record-Backend deklariert ist, und der Einrichtungsassistent legt keins an. Ohne Backend startet der Server die Erweiterung nicht und nennt den Grund (`RESOURCE_RECORDS_UNSERVED`). Das Backend in der `config.yaml` des Servers eintragen und den Server neu starten:
+
+```yaml
+resources:
+  db:
+    records:
+      type: core/sqlite
+      config:
+        path: config/config.d/records.db
+``` Änderungen stehen in [CHANGELOG.md](CHANGELOG.md).
 
 ### Optionen
 

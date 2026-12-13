@@ -171,7 +171,7 @@ func (s *Service) listAssets(ctx context.Context) (langs, skins []AssetView, err
 func (s *Service) deviceAssets(w http.ResponseWriter, r *http.Request) {
 	langs, skins, err := s.listAssets(r.Context())
 	if err != nil {
-		problem(w, http.StatusServiceUnavailable, CodeBadRequest, "The languages could not be read", err.Error(), nil)
+		storeFailed(w, "The languages could not be read")
 
 		return
 	}
@@ -288,7 +288,7 @@ func (s *Service) devicePrefs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.putJSON(r.Context(), "station/"+rec.ID, rec); err != nil {
-		problem(w, http.StatusServiceUnavailable, CodeBadRequest, "The station could not be stored", err.Error(), nil)
+		storeFailed(w, "The station could not be stored")
 
 		return
 	}
@@ -301,7 +301,7 @@ func (s *Service) devicePrefs(w http.ResponseWriter, r *http.Request) {
 func (s *Service) pageAssets(w http.ResponseWriter, r *http.Request) {
 	langs, skins, err := s.listAssets(r.Context())
 	if err != nil {
-		problem(w, http.StatusServiceUnavailable, CodeBadRequest, "The languages could not be read", err.Error(), nil)
+		storeFailed(w, "The languages could not be read")
 
 		return
 	}
@@ -357,7 +357,7 @@ func (s *Service) pagePutLanguage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.store.Put(r.Context(), "lang/"+rep.Code, stored); err != nil {
-		problem(w, http.StatusServiceUnavailable, CodeBadRequest, "The file could not be stored", err.Error(), nil)
+		storeFailed(w, "The file could not be stored")
 
 		return
 	}
@@ -386,7 +386,7 @@ func (s *Service) pagePutSkin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.store.Put(r.Context(), "skin/"+info.ID, stored); err != nil {
-		problem(w, http.StatusServiceUnavailable, CodeBadRequest, "The file could not be stored", err.Error(), nil)
+		storeFailed(w, "The file could not be stored")
 
 		return
 	}
@@ -410,7 +410,7 @@ func (s *Service) pageDelete(kind string) http.HandlerFunc {
 		}
 
 		if err := s.store.Delete(r.Context(), kind+"/"+id); err != nil {
-			problem(w, http.StatusServiceUnavailable, CodeBadRequest, "The file could not be deleted", err.Error(), nil)
+			storeFailed(w, "The file could not be deleted")
 
 			return
 		}

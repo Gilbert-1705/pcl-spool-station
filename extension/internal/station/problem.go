@@ -31,6 +31,7 @@ const (
 	CodeWrongPairingCode    = "station/WRONG_PAIRING_CODE"
 	CodeNotYourPairing      = "station/NOT_YOUR_PAIRING"
 	CodePairingLocked       = "station/PAIRING_LOCKED"
+	CodeStoreUnavailable    = "station/STORE_UNAVAILABLE"
 )
 
 // Problem is an RFC 9457 problem+json body.
@@ -53,6 +54,14 @@ func problem(w http.ResponseWriter, status int, code, title, detail string, para
 
 func badRequest(w http.ResponseWriter, detail string) {
 	problem(w, http.StatusBadRequest, CodeBadRequest, "The request is not one the station API accepts", detail, nil)
+}
+
+// storeFailed answers a failed read or write of the module's records. The
+// host's error stays out of the answer: it names wire details that help no
+// one who asked.
+func storeFailed(w http.ResponseWriter, title string) {
+	problem(w, http.StatusServiceUnavailable, CodeStoreUnavailable, title,
+		"The record store of Prusa Connect Local did not answer. Is a record backend declared under resources.db?", nil)
 }
 
 // fromMaterials answers an error a Materials call returned.
