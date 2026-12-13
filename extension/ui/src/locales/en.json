@@ -29,6 +29,7 @@
   "choose.send": "Send to station",
   "choose.back": "Back to materials",
   "error.station/MATERIALS_UNAVAILABLE": "The Materials extension is not installed or not running.",
+  "error.station/STORE_UNAVAILABLE": "The record store of Prusa Connect Local did not answer. Is a record backend declared under resources.db?",
   "error.station/MATERIALS_REFUSED": "Materials refused: {detail}",
   "error.station/UNKNOWN_STATION": "This station is not known any more.",
   "error.station/UNKNOWN_SPOOL": "The spool was not found.",

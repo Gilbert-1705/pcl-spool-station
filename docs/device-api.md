@@ -237,6 +237,7 @@ Answers the prefs as above; `station/UNKNOWN_ASSET` for an unknown code or id.
 | `station/PLAN_EXPIRED` | 409 | read the tag again |
 | `station/MATERIALS_UNAVAILABLE` | 503 | Materials is not installed or not running |
 | `station/MATERIALS_REFUSED` | 502 | Materials' own `title` is passed on in `detail` |
+| `station/STORE_UNAVAILABLE` | 503 | the server's record store did not answer (generic error on the station) |
 | `station/UNKNOWN_ASSET` | 404 | no such language or skin |
 | `station/BAD_FILE` | 400 | (page only) an uploaded file cannot be used; `params.problems` lists the texts |
 | `station/PAIRING_REQUIRED` | 403 | not paired: show the code; `params.new_code` asks for a new one |

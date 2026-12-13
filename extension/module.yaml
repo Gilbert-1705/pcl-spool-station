@@ -26,6 +26,14 @@ require:
   # Built and tested against Prusa Connect Local 0.1.0-beta.3.
   core: ">=0.1.0-beta.3"
   core-routes.call: "*"
+  # Stations, pairings, languages and skins are kept in the host's record
+  # store. It is served only where a record backend is declared under
+  # resources.db; without one the host holds the module back with
+  # RESOURCE_RECORDS_UNSERVED instead of starting it.
+  core-state.get: "*"
+  core-state.put: "*"
+  core-state.list: "*"
+  core-state.delete: "*"
   # Checked against the Materials API 0.3.1 (Prusa Connect Local 0.1.0-beta.3).
   com.github.aux.prusa3d.materials: ">=0.2.0"
 

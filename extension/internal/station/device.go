@@ -156,7 +156,7 @@ func (s *Service) hello(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.putJSON(r.Context(), "station/"+in.Station, rec); err != nil {
-		problem(w, http.StatusServiceUnavailable, CodeBadRequest, "The station could not be stored", err.Error(), nil)
+		storeFailed(w, "The station could not be stored")
 
 		return
 	}

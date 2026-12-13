@@ -29,6 +29,7 @@
   "choose.send": "An die Waage schicken",
   "choose.back": "Zurück zu den Materialien",
   "error.station/MATERIALS_UNAVAILABLE": "Die Erweiterung Materials ist nicht installiert oder läuft nicht.",
+  "error.station/STORE_UNAVAILABLE": "Der Record-Store von Prusa Connect Local antwortet nicht. Ist unter resources.db ein Record-Backend eingetragen?",
   "error.station/MATERIALS_REFUSED": "Materials hat abgelehnt: {detail}",
   "error.station/UNKNOWN_STATION": "Diese Waage ist nicht mehr bekannt.",
   "error.station/UNKNOWN_SPOOL": "Die Spule wurde nicht gefunden.",

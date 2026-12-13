@@ -40,6 +40,9 @@ Known limits of this model (see "Open points"):
 
 ### Stored data (module records)
 
+The records live in the server's record store (`resources.db`). The manifest requires `core-state.get/put/list/delete`, so the server does not start the module without a record backend. A store that fails later answers `station/STORE_UNAVAILABLE` (503) without the host's error text.
+
+
 - `station/<id>`: name, language, skin, firmware string, first and last seen.
 - `pair/<id>`: SHA-256 of the station's key, when and by whom it was paired.
 - `tag/<uid>`: the spool a tag belongs to.

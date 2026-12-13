@@ -243,7 +243,7 @@ func (s *Service) pagePair(w http.ResponseWriter, r *http.Request) {
 
 	rec := Pairing{KeyHash: hex.EncodeToString(hash[:]), PairedAt: s.now().UTC(), PairedBy: routesapi.PrincipalOf(r)}
 	if err := s.putJSON(r.Context(), "pair/"+id, rec); err != nil {
-		problem(w, http.StatusServiceUnavailable, CodeBadRequest, "The pairing could not be stored", err.Error(), nil)
+		storeFailed(w, "The pairing could not be stored")
 
 		return
 	}
@@ -271,7 +271,7 @@ func (s *Service) pageUnpair(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.store.Delete(r.Context(), "pair/"+id); err != nil {
-		problem(w, http.StatusServiceUnavailable, CodeBadRequest, "The pairing could not be removed", err.Error(), nil)
+		storeFailed(w, "The pairing could not be removed")
 
 		return
 	}

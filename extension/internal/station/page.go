@@ -20,7 +20,7 @@ type StationView struct {
 func (s *Service) pageStations(w http.ResponseWriter, r *http.Request) {
 	keys, err := s.store.List(r.Context(), "station/")
 	if err != nil {
-		problem(w, http.StatusServiceUnavailable, CodeBadRequest, "The stations could not be read", err.Error(), nil)
+		storeFailed(w, "The stations could not be read")
 
 		return
 	}
@@ -95,7 +95,7 @@ func (s *Service) pageRename(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.putJSON(r.Context(), "station/"+id, rec); err != nil {
-		problem(w, http.StatusServiceUnavailable, CodeBadRequest, "The station could not be stored", err.Error(), nil)
+		storeFailed(w, "The station could not be stored")
 
 		return
 	}
