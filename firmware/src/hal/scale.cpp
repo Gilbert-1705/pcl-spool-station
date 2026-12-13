@@ -11,6 +11,47 @@
 namespace pss {
 namespace {
 Adafruit_NAU7802 adc;
+
+constexpr std::uint8_t kAddr = 0x2A;
+constexpr std::uint8_t kPuCtrl = 0x00;
+constexpr std::uint8_t kRevision = 0x1F;
+
+// readRegister reads one register straight off the bus, for the log; -1 when
+// the chip does not answer.
+int readRegister(std::uint8_t reg) {
+  Wire.beginTransmission(kAddr);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return -1;
+  if (Wire.requestFrom(kAddr, static_cast<std::uint8_t>(1)) != 1) return -1;
+  return Wire.read();
+}
+
+// startPlain brings the chip up step by step when the library's begin()
+// refused it, and names the step that fails. The library also wants the low
+// nibble of the revision register to be 0xF; some NAU7802 boards answer
+// otherwise and still measure, so the revision is only logged.
+bool startPlain() {
+  const int pu = readRegister(kPuCtrl);
+  const int rev = readRegister(kRevision);
+  if (pu < 0 || rev < 0) {
+    // begin() stops before it sets up its registers only when nothing
+    // answers; then the library's own calls below must not run.
+    Serial.println("[scale] no answer at 0x2A");
+    return false;
+  }
+  Serial.printf("[scale] PU_CTRL 0x%02X, revision 0x%02X\n", pu, rev);
+  if (!adc.reset()) {
+    Serial.println("[scale] reset: power-up ready bit not set");
+    delay(50);
+    if (!adc.reset()) return false;
+  }
+  if (!adc.enable(true)) {
+    Serial.println("[scale] enable: not ready after power-up");
+    return false;
+  }
+  Serial.printf("[scale] started without the revision check (PU_CTRL 0x%02X)\n", readRegister(kPuCtrl) & 0xFF);
+  return true;
+}
 }
 
 bool Scale::begin(const Calibration& cal) {
@@ -21,8 +62,8 @@ bool Scale::begin(const Calibration& cal) {
     return false;
   }
   if (!adc.begin(&Wire)) {
-    Serial.println("[scale] NAU7802 does not answer as one (address 0x2A, revision)");
-    return false;
+    Serial.println("[scale] library start refused the NAU7802, starting it step by step");
+    if (!startPlain()) return false;
   }
 
   adc.setLDO(NAU7802_3V0);

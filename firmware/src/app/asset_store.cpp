@@ -22,6 +22,9 @@ std::string pathOf(const std::string& kind, const std::string& id, const char* e
 }
 
 bool readFile(const std::string& path, std::string& out) {
+  // A file that is not there yet is normal (first start); open() would log
+  // it as an error.
+  if (!LittleFS.exists(path.c_str())) return false;
   File f = LittleFS.open(path.c_str(), "r");
   if (!f) return false;
   const std::size_t size = f.size();
