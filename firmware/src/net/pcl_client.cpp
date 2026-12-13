@@ -7,6 +7,27 @@
 
 namespace pss {
 
+namespace {
+
+// connectFailure names why a TLS connection did not come about: no TCP
+// connection, or the handshake, with mbedTLS' own text.
+std::string connectFailure(WiFiClientSecure& secure, const IPAddress& ip, std::uint16_t port) {
+  char text[64] = {0};
+  const int err = secure.lastError(text, sizeof(text));
+  std::string why = std::string(ip.toString().c_str()) + ":" + std::to_string(port);
+  why += err != 0 ? std::string(", TLS ") + text : std::string(", no connection");
+  return why;
+}
+
+// logFailure writes the reason to the serial console, with the free memory:
+// a TLS handshake needs some 40 KB in one piece.
+void logFailure(const std::string& why) {
+  Serial.printf("[pcl] no answer: %s (heap %u, largest %u)\n", why.c_str(),
+                static_cast<unsigned>(ESP.getFreeHeap()), static_cast<unsigned>(ESP.getMaxAllocHeap()));
+}
+
+}  // namespace
+
 void PclClient::configure(const std::string& server, const std::string& token, const std::string& module,
                           const std::string& station, const std::string& firmware, const TlsTrust& tls) {
   std::string s = server;
@@ -31,7 +52,18 @@ PclClient::Answer PclClient::request(const char* method, const std::string& path
   WiFiClientSecure secure;
 
   Endpoint at;
-  if (!splitUrl(url, at)) return a;
+  if (!splitUrl(url, at)) {
+    a.why = "address";
+    return a;
+  }
+
+  // Resolve first, so a missing DNS entry is told apart from a blocked port.
+  IPAddress ip;
+  if (WiFi.hostByName(at.host.c_str(), ip) != 1) {
+    a.why = "DNS " + at.host;
+    logFailure(a.why);
+    return a;
+  }
 
   bool ok = false;
   if (at.https) {
@@ -46,7 +78,11 @@ PclClient::Answer PclClient::request(const char* method, const std::string& path
       // SHA-256 must match before a single byte (or the token) is sent.
       // Without a pin nothing is sent; the fingerprint is kept for the setup.
       secure.setInsecure();
-      if (!secure.connect(at.host.c_str(), at.port)) return a;
+      if (!secure.connect(at.host.c_str(), at.port)) {
+        a.why = connectFailure(secure, ip, at.port);
+        logFailure(a.why);
+        return a;
+      }
       std::uint8_t got[32];
       if (!secure.getFingerprintSHA256(got)) {
         secure.stop();
@@ -76,9 +112,15 @@ PclClient::Answer PclClient::request(const char* method, const std::string& path
   if (status > 0) {
     a.status = status;
     a.body = std::string(http.getString().c_str());
-  } else if (at.https && !tls_.insecure && !tls_.ca.empty()) {
-    char text[64];
-    if (secure.lastError(text, sizeof(text)) == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED) a.tls = true;
+  } else {
+    a.why = std::string(HTTPClient::errorToString(status).c_str());
+    if (at.https) {
+      char text[64] = {0};
+      const int err = secure.lastError(text, sizeof(text));
+      if (!tls_.insecure && !tls_.ca.empty() && err == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED) a.tls = true;
+      if (err != 0) a.why += std::string(", TLS ") + text;
+    }
+    logFailure(a.why);
   }
   http.end();
   return a;
@@ -86,7 +128,7 @@ PclClient::Answer PclClient::request(const char* method, const std::string& path
 
 Problem PclClient::problemOf(const Answer& a) const {
   if (a.tls) return Problem{"tls", seen_, 0, -1};
-  if (a.status == 0) return Problem{"net", "", 0, -1};
+  if (a.status == 0) return Problem{"net", a.why, 0, -1};
   return parseProblem(a.status, a.body);
 }
 

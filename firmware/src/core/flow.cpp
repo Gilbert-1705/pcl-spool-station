@@ -35,8 +35,12 @@ bool Flow::connect() {
   if (!r) {
     setOnline(false);
     if (pairingProblem(r.problem)) return false;
-    // Say once why the station stays offline when the certificate is the cause.
-    if (r.problem.code == "tls" && !(view_.message.error && view_.message.key == T::err_tls)) fail(r.problem);
+    // Say once why the station stays offline: the certificate, or where the
+    // connection failed (name, address and port, TLS error). A new reason is
+    // said again.
+    const bool said = view_.message.error && view_.message.key == errorKey(r.problem.code) &&
+                      view_.message.detail == r.problem.detail;
+    if ((r.problem.code == "tls" || r.problem.code == "net") && !said) fail(r.problem);
     return false;
   }
 

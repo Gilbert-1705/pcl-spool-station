@@ -205,6 +205,14 @@ void topBar(const std::string& title, bool backButton) {
   lv_obj_t* title_ = label(bar, title);
   lv_obj_set_flex_grow(title_, 1);
 
+  // While the worker is busy, a small spinner in the bar; it covers nothing.
+  if (view.busy && view.screen != Screen::writing) {
+    lv_obj_t* sp = lv_spinner_create(bar, 1000, 60);
+    lv_obj_set_size(sp, 28, 28);
+    lv_obj_set_style_arc_width(sp, 4, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(sp, 4, LV_PART_INDICATOR);
+  }
+
   std::string net = status.wifi ? LV_SYMBOL_WIFI : LV_SYMBOL_WARNING;
   if (status.wifi && !view.online) net += " " LV_SYMBOL_CLOSE;
   label(bar, net, &pss_font_20, view.online ? kSuccess : kError);
@@ -491,12 +499,15 @@ void redraw() {
   weightLabel = nullptr;
   steadyLabel = nullptr;
 
-  const bool setup = !status.wifi && status.portal && view.screen == Screen::home && status.server.empty();
+  // The setup screen stands in for home and pairing while there is no server yet.
+  const bool setup = !status.wifi && status.portal && status.server.empty() &&
+                     (view.screen == Screen::home || view.screen == Screen::pairing);
   const char* title = titleOf(view.screen);
   topBar(setup ? t(T::setup_title)
                : title != nullptr ? title
                                   : (view.stationName.empty() ? t(T::home_title) : view.stationName.c_str()),
-         view.screen != Screen::home);
+         // Home and pairing are start screens: they offer the settings, not "back".
+         view.screen != Screen::home && view.screen != Screen::pairing && !setup);
 
   lv_obj_t* c = nullptr;
   body(c);
@@ -518,12 +529,6 @@ void redraw() {
       case Screen::setup: drawSetup(c); break;
       case Screen::pairing: drawPairing(c); break;
     }
-  }
-
-  if (view.busy && view.screen != Screen::writing) {
-    lv_obj_t* sp = lv_spinner_create(root, 1000, 60);
-    lv_obj_set_size(sp, 48, 48);
-    lv_obj_align(sp, LV_ALIGN_TOP_RIGHT, -60, 50);
   }
 
   keyboard = lv_keyboard_create(root);

@@ -199,6 +199,7 @@ struct FakeBackend : Backend {
   bool emptyKnown = true;
   bool offline = false;
   bool untrusted = false;
+  std::string unreachable;  // hello fails as "net" with this reason
   std::string pairing;  // "" paired, else the problem code hello and state answer
   bool newCode = false;
   std::optional<Selection> selection;
@@ -215,6 +216,7 @@ struct FakeBackend : Backend {
     calls.push_back("hello");
     if (offline) return Result<Hello>::fail(net());
     if (untrusted) return Result<Hello>::fail(Problem{"tls", "AB:CD", 0, -1});
+    if (!unreachable.empty()) return Result<Hello>::fail(Problem{"net", unreachable, 0, -1});
     if (!pairing.empty()) return Result<Hello>::fail(Problem{pairing, "", 403, -1, newCode});
     if (changed) {
       held.lang = lang;
@@ -538,6 +540,22 @@ void test_untrusted_server_says_why_once() {
   TEST_ASSERT_EQUAL(T::count_, f.view().message.key);
 }
 
+void test_unreachable_server_says_where() {
+  FakeBackend b = makeBackend();
+  b.unreachable = "DNS connect.example";
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  TEST_ASSERT_FALSE(f.connect());
+  TEST_ASSERT_EQUAL(T::err_network, f.view().message.key);
+  TEST_ASSERT_EQUAL_STRING("DNS connect.example", f.view().message.detail.c_str());
+  f.dismissMessage();
+  b.unreachable = "192.0.2.10:443, no connection";
+  TEST_ASSERT_FALSE(f.connect());
+  TEST_ASSERT_EQUAL_STRING("192.0.2.10:443, no connection", f.view().message.detail.c_str());
+  b.unreachable.clear();
+  TEST_ASSERT_TRUE(f.connect());
+}
+
 // ---- pairing ----
 
 void test_key_and_code() {
@@ -791,6 +809,7 @@ int main(int, char**) {
   RUN_TEST(test_ca_pem);
   RUN_TEST(test_split_url);
   RUN_TEST(test_untrusted_server_says_why_once);
+  RUN_TEST(test_unreachable_server_says_where);
   RUN_TEST(test_key_and_code);
   RUN_TEST(test_with_key);
   RUN_TEST(test_pairing_screen_until_paired);
