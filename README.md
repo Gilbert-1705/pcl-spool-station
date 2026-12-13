@@ -1,0 +1,97 @@
+# PCL Spool Station
+
+*Deutsche Fassung: [README.de.md](README.de.md)*
+
+A filament scale with an NFC reader and a touch screen for [Prusa Connect Local](https://github.com/prusa3d/prusa-connect), the self-hosted Prusa Connect server. Put a spool on it and the station reads its [OpenPrintTag](https://github.com/OpenPrintTag/openprinttag-specification), shows the spool from the **Materials** extension, saves the weight that is left, writes tags for spools that have none and puts a spool into a printer's slot or head, MMU included. The repository is `pcl-spool-station`.
+
+It has two parts, both in this repository:
+
+- **the firmware** for the station (`firmware/`): ESP32-S3 with a 3.5" touch screen (WT32-SC01 Plus), a NAU7802 load cell amplifier and an ST25R3916 NFC reader (M5Stack Unit NFC). English and German on the screen; more languages and colour skins as files you upload ([languages and skins](docs/languages-and-skins.md)).
+- **the extension** for Prusa Connect Local (`extension/`): a module with a small Go process and a page, **Spool station**, that shows every station live and can send a spool to one.
+
+The station knows nothing about materials or databases. The extension does the thinking, next to Materials. See [docs/architecture.md](docs/architecture.md) and the [device API](docs/device-api.md).
+
+Status: **early development (0.2.0, not released)**. Built against Prusa Connect Local **v0.1.0-beta.3** and checked against the Materials API 0.3.1. The extension is tested against a simulated Materials extension and the OpenPrintTag sample tags; the firmware's logic is tested natively and the firmware builds for the ESP32-S3. **Nothing has run on the hardware or on a live Prusa Connect Local yet.**
+
+## How it works
+
+1. The station sends its weight and the tag it sees to the extension, about once a second while something changes.
+2. The extension reads the tag. An OpenPrintTag's instance UUID is the spool's UUID in Materials; the extension also remembers which tag UID belongs to which spool.
+3. On the station you choose or create the material and the spool, then **save the weight**: the extension stores the gross weight minus the empty spool as the weight left in Materials. An unknown empty weight is asked for once and remembered.
+4. A spool without a tag gets one: the extension builds the OpenPrintTag image, the station writes it block by block, reads every block back, and the extension checks it before it links the tag.
+5. A spool can go into a printer's tool or MMU slot, or come out again, through Materials.
+6. On the page **Spool station** you see every station live and can send a spool to one, for example to weigh it.
+
+## Requirements
+
+| Part | Example |
+|---|---|
+| Board | WT32-SC01 Plus (ESP32-S3, 16 MB flash, 2 MB PSRAM, 3.5" 480×320 touch screen) |
+| Scale | Load cell (1–5 kg) and a NAU7802 board on the external I2C connector (SDA 10, SCL 11) |
+| NFC | M5Stack Unit NFC (ST25R3916) on SDA 13, SCL 14, I2C address 0x50 |
+| Tags | NXP ICODE SLIX2 (ISO 15693), as OpenPrintTag uses |
+| Server | Prusa Connect Local v0.1.0-beta.3 or newer with the Materials extension |
+
+## Install the extension
+
+Once the extension is published on the Prusa Plugin Marketplace, install it in Prusa Connect Local under **Settings → Extensions**. Until then, build a release folder and install it on the server (needs Go 1.26, Node 22 and pnpm):
+
+```bash
+make core       # fetches the Prusa Connect Local source tree into extension/.core and builds its UI libraries
+make test-extension
+make release    # builds extension/release/spool-station/ and extension/release/spool-station-<version>.tar.gz
+prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.0 -from extension/release/spool-station -approve
+```
+
+Approve its call to `com.github.aux.prusa3d.materials`. The page appears under Extensions as **Spool station**. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+### Options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `empty_weights` | Prusament (cardboard) 193 g, Plastic 1 kg 250 g, Cardboard 1 kg 140 g | Empty spool weights the station offers when a spool has none, as a list of `{label, grams}`. |
+
+## Set up the station
+
+1. Build and flash the firmware (needs Python 3, Node 22 and PlatformIO 6.1): `cd firmware && pio run -e station -t upload`. The build fetches the NFC library and converts the fonts.
+2. On first start the station opens a Wi-Fi network `PCL-Spool-xxxx`. Its password is shown on the station's screen. Join it and open `http://192.168.4.1`.
+3. Enter your Wi-Fi, the address of Prusa Connect Local (for example `https://connect.example` or `http://192.0.2.10:8080`), an API token and the language. Create the token in Prusa Connect under Settings → API credentials, with scope **operate**. Use a token for this station only.
+4. Tare the empty scale and calibrate it with a known weight under Settings.
+
+Language and look can be changed on the station (Settings → Language and look) or for each station on the page.
+
+## Network and security
+
+- The station talks only to the Prusa Connect Local address you enter, with the API token as a bearer token. The extension makes no connections outside Prusa Connect; it calls Materials through the host, as the person the token belongs to.
+- Use `https://` for the server address where you can. The station does not yet check the server's certificate ([limitations](#limitations-and-plans)); on `http://` the token travels in the clear on your network.
+- The setup network is WPA2-protected with a password that is new at every start and shown only on the station's screen.
+- Details for reviewers: [docs/security-notes.md](docs/security-notes.md). Reporting vulnerabilities: [SECURITY.md](SECURITY.md).
+
+## Develop
+
+```bash
+make test       # Go tests of the extension, native tests of the firmware
+make check      # type check of the page
+make assets     # after editing firmware/lang/*.json or firmware/skins/*.json
+```
+
+Go 1.26, Node 22, pnpm 11, Python 3 and PlatformIO 6.1 are needed.
+
+## Limitations and plans
+
+- Not yet tested on the hardware or on a live Prusa Connect Local.
+- The station does not check the TLS certificate of the server (`https://` protects against eavesdropping, not against a server that pretends to be yours). Pinning the server's certificate is planned.
+- The API token is kept in the ESP32's NVS without flash encryption. Someone with the station in hand can read it; use a token for this station only and revoke it when the station is lost.
+- Planned: firmware updates through Prusa Connect Local, hardware status on the page, dimming the screen when idle, setting a location while weighing.
+
+## Credits
+
+- The idea of a filament scale with an NFC reader that writes OpenPrintTag tags comes from [OpenTag Station](https://github.com/76cb/OpenTag-Station) by 76cb. This project is a separate implementation for Prusa Connect Local and its Materials extension; it contains none of OpenTag Station's code, texts or files.
+- [OpenPrintTag](https://github.com/OpenPrintTag/openprinttag-specification) by Prusa Research.
+- Built on [Prusa Connect Local](https://github.com/prusa3d/prusa-connect) by Prusa Research a.s.
+
+Other works this project uses, and their licences, are listed in [NOTICE](NOTICE).
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).

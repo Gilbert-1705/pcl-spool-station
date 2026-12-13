@@ -1,0 +1,11 @@
+/* The module's own Tailwind: theme references, its utilities only, scoped by
+   moduleBuild(). See docs/src/content/docs/styling-a-module.md in Prusa
+   Connect Local. */
+@reference 'tailwindcss';
+@reference '@prusa/connect-ui/tokens.css';
+@layer utilities {
+  @tailwind utilities;
+}
+@source './';
+@source not './**/*.test.ts';
+@source '../node_modules/@prusa/connect-ui/dist';

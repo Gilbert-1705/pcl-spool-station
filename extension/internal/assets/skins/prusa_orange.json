@@ -1,0 +1,18 @@
+{
+  "format": "pss-skin/1",
+  "id": "prusa_orange",
+  "name": "Prusa Orange",
+  "colors": {
+    "accent": "#FA6831",
+    "accent_text": "#FA6831",
+    "on_accent": "#1A1A1A",
+    "secondary": "#2B2B2B",
+    "on_secondary": "#F0F0F0",
+    "background": "#151515",
+    "bar": "#2B2B2B",
+    "text": "#F2F2F2",
+    "muted": "#A3A3A3",
+    "error": "#E5534B",
+    "success": "#71C7A2"
+  }
+}

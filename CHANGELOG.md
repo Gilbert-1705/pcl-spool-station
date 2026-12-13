@@ -1,0 +1,33 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-13
+
+First version on GitHub. Not released.
+
+### Added
+- Languages and colour skins as files. English and German and the skins Prusa Pro (default), Mint, Prusa Orange and Voron Red are built in (`firmware/lang/`, `firmware/skins/`). Further files are uploaded, checked, downloaded and deleted on the page; each station's language and skin is chosen on the page or on the station ("Language and look"). The station loads the file it needs, keeps it in flash and uses it offline. Texts whose placeholders differ from the English ones are refused. Format: [docs/languages-and-skins.md](docs/languages-and-skins.md).
+- Fonts with Latin Extended-A and Cyrillic.
+- The setup network is protected with WPA2; its password is new at every start and shown on the station's screen.
+
+### Changed
+- Module path `github.com/gilbert-1705/pcl-spool-station`, namespace `com.github.aux.gilbert-1705.pcl-spool-station`.
+- Built and tested against Prusa Connect Local v0.1.0-beta.3 (`CORE_COMMIT`, checked against `CORE_SHA`); the Materials API is checked against 0.3.1.
+- The extension's build files live in `extension/` (`Makefile`, `scripts/pack.sh`, `.core`), so the Prusa Plugin Marketplace builder can build it with `path: extension`.
+
+### Security
+- Request bodies must be `application/json` (415 otherwise); answers carry `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+- Calls to Materials are refused (403) when a request names no person, so none runs with the module's own grants.
+- Station ids are checked before any record is read; firmware strings are limited to 40 bytes.
+- The setup portal's example address is a documentation address (`192.0.2.10`). See [docs/security-notes.md](docs/security-notes.md) for the open points.
+
+## [0.1.0] - 2026-12-13
+
+First build, not published.
+
+### Added
+- Extension: device API for the station, page "Spool station", OpenPrintTag encoder and parser, calls to Materials as the person the station's token belongs to.
+- Firmware for the ESP32-S3 (WT32-SC01 Plus) with NAU7802 scale and ST25R3916 NFC reader: weighing, reading and writing tags, choosing material and spool, saving the weight, slots; setup portal.

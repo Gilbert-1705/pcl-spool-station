@@ -1,0 +1,537 @@
+#include "ui/ui.hpp"
+
+#include <Arduino.h>
+#include <lvgl.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <string>
+
+#include "app/app.hpp"
+#include "core/codec.hpp"
+#include "hal/board.hpp"
+#include "hal/display.hpp"
+#include "ui/fonts/pss_fonts.h"
+
+namespace pss {
+namespace {
+
+View view;
+Status status;
+std::uint32_t seen = 0;
+std::string drawnSignature;
+
+lv_obj_t* root = nullptr;
+lv_obj_t* weightLabel = nullptr;
+lv_obj_t* steadyLabel = nullptr;
+lv_obj_t* keyboard = nullptr;
+
+// Callback payloads for the widgets of the screen on show; cleared on redraw.
+struct Tap {
+  Act act;
+  int a;
+  int b;
+  float value;
+  lv_obj_t* text;  // a textarea whose text goes with the action
+};
+std::deque<Tap> taps;
+
+lv_style_t* buttonStyle = nullptr;  // text colour on accent buttons
+
+// The skin's colours, set by applySkin.
+lv_color_t kAccent;
+lv_color_t kAccentText;
+lv_color_t kOnAccent;
+lv_color_t kText;
+lv_color_t kMuted;
+lv_color_t kError;
+lv_color_t kSuccess;
+lv_color_t kBar;
+std::string appliedSkin;
+
+void applySkin(const Skin& skin) {
+  const std::string key = skin.id + std::to_string(skin.accent) + std::to_string(skin.background) +
+                          std::to_string(skin.text) + std::to_string(skin.secondary);
+  if (key == appliedSkin) return;
+  appliedSkin = key;
+
+  kAccent = lv_color_hex(skin.accent);
+  kAccentText = lv_color_hex(skin.accentText);
+  kOnAccent = lv_color_hex(skin.onAccent);
+  kText = lv_color_hex(skin.text);
+  kMuted = lv_color_hex(skin.muted);
+  kError = lv_color_hex(skin.error);
+  kSuccess = lv_color_hex(skin.success);
+  kBar = lv_color_hex(skin.bar);
+
+  lv_theme_t* theme =
+      lv_theme_default_init(lv_disp_get_default(), kAccent, lv_color_hex(skin.secondary), true, &pss_font_20);
+  lv_disp_set_theme(lv_disp_get_default(), theme);
+
+  // What the default theme does not take from the two colours above.
+  static lv_style_t button;
+  static lv_style_t screen;
+  static bool made = false;
+  if (!made) {
+    lv_style_init(&button);
+    lv_style_init(&screen);
+    lv_obj_add_style(root, &screen, 0);
+    made = true;
+  }
+  lv_style_set_text_color(&button, kOnAccent);
+  lv_style_set_bg_color(&screen, lv_color_hex(skin.background));
+  lv_style_set_bg_opa(&screen, LV_OPA_COVER);
+  lv_style_set_text_color(&screen, kText);
+  lv_obj_report_style_change(&screen);
+  lv_obj_report_style_change(&button);
+  buttonStyle = &button;
+}
+
+const char* t(T key) { return view.texts->tr(key); }
+
+std::string fmt(T key, const std::string& a, const std::string& b = "") {
+  char buf[160];
+  std::snprintf(buf, sizeof buf, t(key), a.c_str(), b.c_str());
+  return buf;
+}
+
+lv_color_t colorOf(const std::string& hex) {
+  if (hex.size() < 7 || hex[0] != '#') return lv_color_hex(0x808080);
+  return lv_color_hex(static_cast<std::uint32_t>(std::strtoul(hex.substr(1, 6).c_str(), nullptr, 16)));
+}
+
+void onTap(lv_event_t* e) {
+  const Tap* tap = static_cast<const Tap*>(lv_event_get_user_data(e));
+  Action a{tap->act, tap->a, tap->b, tap->value, {}};
+  if (tap->text != nullptr) {
+    const char* txt = lv_textarea_get_text(tap->text);
+    std::strncpy(a.text, txt, sizeof a.text - 1);
+    if (tap->act == Act::calibrate || tap->act == Act::empty_weight) a.value = static_cast<float>(std::atof(txt));
+  }
+  if (tap->act == Act::flip) displaySetFlipped(!status.flipped);
+  send(a);
+}
+
+lv_obj_t* button(lv_obj_t* parent, const char* text, Act act, int a = 0, int b = 0, float value = 0,
+                 lv_obj_t* textarea = nullptr) {
+  lv_obj_t* btn = lv_btn_create(parent);
+  if (buttonStyle != nullptr) lv_obj_add_style(btn, buttonStyle, 0);
+  lv_obj_t* label = lv_label_create(btn);
+  lv_label_set_text(label, text);
+  lv_obj_center(label);
+  taps.push_back(Tap{act, a, b, value, textarea});
+  lv_obj_add_event_cb(btn, onTap, LV_EVENT_CLICKED, &taps.back());
+  return btn;
+}
+
+lv_obj_t* label(lv_obj_t* parent, const std::string& text, const lv_font_t* font, lv_color_t color) {
+  lv_obj_t* l = lv_label_create(parent);
+  lv_label_set_text(l, text.c_str());
+  lv_obj_set_style_text_font(l, font, 0);
+  lv_obj_set_style_text_color(l, color, 0);
+  return l;
+}
+
+lv_obj_t* label(lv_obj_t* parent, const std::string& text, const lv_font_t* font = &pss_font_20) {
+  return label(parent, text, font, kText);
+}
+
+lv_obj_t* row(lv_obj_t* parent) {
+  lv_obj_t* r = lv_obj_create(parent);
+  lv_obj_remove_style_all(r);
+  lv_obj_set_size(r, LV_PCT(100), LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW_WRAP);
+  lv_obj_set_style_pad_gap(r, 8, 0);
+  return r;
+}
+
+lv_obj_t* swatch(lv_obj_t* parent, const std::string& color, int size = 22) {
+  lv_obj_t* s = lv_obj_create(parent);
+  lv_obj_remove_style_all(s);
+  lv_obj_set_size(s, size, size);
+  lv_obj_set_style_radius(s, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(s, colorOf(color), 0);
+  lv_obj_set_style_border_width(s, 1, 0);
+  lv_obj_set_style_border_color(s, kMuted, 0);
+  return s;
+}
+
+void showKeyboard(lv_event_t* e) {
+  lv_obj_t* ta = lv_event_get_target(e);
+  if (keyboard == nullptr) return;
+  lv_keyboard_set_textarea(keyboard, ta);
+  lv_keyboard_set_mode(keyboard, static_cast<lv_keyboard_mode_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(e))));
+  lv_obj_clear_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
+}
+
+void hideKeyboard(lv_event_t* e) {
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (code == LV_EVENT_READY || code == LV_EVENT_CANCEL) lv_obj_add_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
+}
+
+lv_obj_t* textField(lv_obj_t* parent, const std::string& value, const char* placeholder, bool numeric) {
+  lv_obj_t* ta = lv_textarea_create(parent);
+  lv_textarea_set_one_line(ta, true);
+  lv_textarea_set_text(ta, value.c_str());
+  lv_textarea_set_placeholder_text(ta, placeholder);
+  lv_obj_set_width(ta, 220);
+  if (numeric) lv_textarea_set_accepted_chars(ta, "0123456789.");
+  lv_obj_add_event_cb(ta, showKeyboard, LV_EVENT_FOCUSED,
+                      reinterpret_cast<void*>(static_cast<std::intptr_t>(numeric ? LV_KEYBOARD_MODE_NUMBER
+                                                                                 : LV_KEYBOARD_MODE_TEXT_LOWER)));
+  return ta;
+}
+
+void topBar(const std::string& title, bool backButton) {
+  lv_obj_t* bar = lv_obj_create(root);
+  lv_obj_remove_style_all(bar);
+  lv_obj_set_size(bar, LV_PCT(100), 44);
+  lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(bar, kBar, 0);
+  lv_obj_set_style_pad_hor(bar, 8, 0);
+  lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_gap(bar, 10, 0);
+
+  if (backButton) button(bar, LV_SYMBOL_LEFT, Act::back);
+  lv_obj_t* title_ = label(bar, title);
+  lv_obj_set_flex_grow(title_, 1);
+
+  std::string net = status.wifi ? LV_SYMBOL_WIFI : LV_SYMBOL_WARNING;
+  if (status.wifi && !view.online) net += " " LV_SYMBOL_CLOSE;
+  label(bar, net, &pss_font_20, view.online ? kSuccess : kError);
+  if (!backButton) button(bar, LV_SYMBOL_SETTINGS, Act::settings);
+}
+
+void body(lv_obj_t*& content) {
+  content = lv_obj_create(root);
+  lv_obj_set_size(content, LV_PCT(100), board::height - 44);
+  lv_obj_set_style_border_width(content, 0, 0);
+  lv_obj_set_style_radius(content, 0, 0);
+  lv_obj_set_style_pad_all(content, 10, 0);
+  lv_obj_set_flex_flow(content, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_gap(content, 8, 0);
+}
+
+// The message line at the bottom; a tap dismisses it.
+void messageLine(lv_obj_t* content) {
+  if (view.message.key == T::count_) return;
+  std::string text = view.message.detail.empty() ? t(view.message.key) : fmt(view.message.key, view.message.detail);
+  if (std::strstr(t(view.message.key), "%s") == nullptr && !view.message.detail.empty() && view.message.error) {
+    text += " (" + view.message.detail + ")";
+  }
+  lv_obj_t* btn = button(content, "", Act::dismiss);
+  lv_obj_set_width(btn, LV_PCT(100));
+  lv_obj_set_style_bg_color(btn, view.message.error ? kError : kAccent, 0);
+  lv_label_set_text(lv_obj_get_child(btn, 0), text.c_str());
+  lv_label_set_long_mode(lv_obj_get_child(btn, 0), LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(lv_obj_get_child(btn, 0), LV_PCT(100));
+}
+
+void weightBlock(lv_obj_t* content) {
+  lv_obj_t* r = row(content);
+  lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+  weightLabel = label(r, formatGrams(view.grossG) + " g", &pss_font_56);
+  steadyLabel = label(r, view.stable ? LV_SYMBOL_OK : "", &pss_font_28, kSuccess);
+}
+
+void drawHome(lv_obj_t* c) {
+  weightBlock(c);
+  std::string line;
+  if (!status.wifi) {
+    line = t(T::home_no_wifi);
+  } else if (!view.online) {
+    line = t(T::home_offline);
+  } else if (view.tagPresent && !view.tagRead) {
+    line = t(T::home_tag_reading);
+  } else {
+    line = t(T::home_place_spool);
+  }
+  label(c, line, &pss_font_20, kMuted);
+  lv_obj_t* r = row(c);
+  button(r, (std::string(LV_SYMBOL_LIST " ") + t(T::home_choose_spool)).c_str(), Act::choose_spool);
+}
+
+void drawSpool(lv_obj_t* c) {
+  if (view.spool) {
+    const SpoolView& s = *view.spool;
+    lv_obj_t* head = row(c);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    swatch(head, s.color, 28);
+    label(head, s.brand + " " + s.material, &pss_font_28);
+    label(c, "#" + std::to_string(s.id) + "  " + fmt(T::spool_remaining, formatGrams(s.remainingG)) +
+                 (s.location.empty() ? "" : "  · " + s.location),
+          &pss_font_20, kMuted);
+    if (!s.tool.empty()) label(c, fmt(T::spool_in_tool, s.toolPrinter, s.tool), &pss_font_20, kMuted);
+  } else if (!view.tagMaterial.empty()) {
+    label(c, view.tagMaterial, &pss_font_28);
+  }
+
+  weightBlock(c);
+
+  if (view.tagPresent && view.tagRead) {
+    T key = T::spool_tag_unknown;
+    if (view.tagMatch == "link" || view.tagMatch == "instance") key = T::spool_tag_linked;
+    else if (view.tagFormat == "blank") key = T::spool_tag_blank;
+    else if (view.tagFormat == "foreign") key = T::spool_tag_foreign;
+    label(c, std::string(LV_SYMBOL_OK " ") + t(key) + "  " + view.tagUid, &pss_font_16, kMuted);
+  }
+
+  lv_obj_t* r = row(c);
+  if (view.spool) {
+    button(r, (std::string(LV_SYMBOL_SAVE " ") + t(T::spool_book)).c_str(), Act::book);
+    button(r, (std::string(LV_SYMBOL_EDIT " ") + t(T::spool_write_tag)).c_str(), Act::write_tag);
+    button(r, (std::string(LV_SYMBOL_RIGHT " ") + t(T::spool_assign)).c_str(), Act::choose_slot);
+  } else {
+    button(r, (std::string(LV_SYMBOL_LIST " ") + t(T::home_choose_spool)).c_str(), Act::choose_spool);
+  }
+  button(r, LV_SYMBOL_HOME, Act::home);
+}
+
+void drawMaterials(lv_obj_t* c) {
+  lv_obj_t* r = row(c);
+  lv_obj_t* q = textField(r, view.query, t(T::pick_search), false);
+  button(r, LV_SYMBOL_REFRESH, Act::search, 0, 0, 0, q);
+  button(r, view.inStock ? t(T::pick_in_stock) : t(T::pick_all), Act::toggle_stock);
+
+  if (view.materials.empty() && !view.busy) label(c, t(T::pick_none), &pss_font_20, kMuted);
+  for (std::size_t i = 0; i < view.materials.size(); ++i) {
+    const MaterialRow& m = view.materials[i];
+    lv_obj_t* b = button(c, "", Act::pick_material, static_cast<int>(i));
+    lv_obj_set_width(b, LV_PCT(100));
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
+    lv_obj_del(lv_obj_get_child(b, 0));
+    swatch(b, m.color);
+    label(b, m.brand + "  " + m.name, &pss_font_20);
+  }
+  if (view.materialsNext > 0) button(c, t(T::pick_more), Act::more_materials);
+}
+
+void drawSpools(lv_obj_t* c) {
+  if (view.material) label(c, view.material->brand + " " + view.material->name, &pss_font_20, kMuted);
+  for (std::size_t i = 0; i < view.spools.size(); ++i) {
+    const SpoolView& s = view.spools[i];
+    std::string text = "#" + std::to_string(s.id) + "  " + fmt(T::spool_remaining, formatGrams(s.remainingG));
+    if (!s.location.empty()) text += "  · " + s.location;
+    if (s.tagged) text += "  " LV_SYMBOL_OK;
+    lv_obj_t* b = button(c, text.c_str(), Act::pick_spool, static_cast<int>(i));
+    lv_obj_set_width(b, LV_PCT(100));
+  }
+  if (view.spoolsNext > 0) button(c, t(T::pick_more), Act::more_spools);
+  button(c, (std::string(LV_SYMBOL_PLUS " ") + t(T::pick_add_spool)).c_str(), Act::add_spool);
+}
+
+void drawSlots(lv_obj_t* c) {
+  if (view.spool && !view.spool->tool.empty()) {
+    button(c, (std::string(LV_SYMBOL_UPLOAD " ") + t(T::pick_unassign)).c_str(), Act::take_out);
+  }
+  for (std::size_t p = 0; p < view.printers.size(); ++p) {
+    const PrinterRow& pr = view.printers[p];
+    label(c, pr.name, &pss_font_20, kMuted);
+    lv_obj_t* r = row(c);
+    for (std::size_t i = 0; i < pr.tools.size(); ++i) {
+      const ToolRow& tool = pr.tools[i];
+      std::string text = tool.label;
+      if (tool.spoolId == 0) text += "\n" + std::string(t(T::pick_slot_empty));
+      else text += "\n#" + std::to_string(tool.spoolId);
+      lv_obj_t* b = button(r, text.c_str(), Act::pick_slot, static_cast<int>(p), static_cast<int>(i));
+      if (!tool.color.empty()) lv_obj_set_style_border_color(b, colorOf(tool.color), 0);
+      lv_obj_set_style_border_width(b, 3, 0);
+    }
+  }
+}
+
+void drawEmptyWeight(lv_obj_t* c) {
+  label(c, t(T::empty_hint), &pss_font_20, kMuted);
+  lv_obj_t* r = row(c);
+  for (const EmptyWeight& w : view.emptyWeights) {
+    button(r, (w.label + "\n" + formatGrams(w.grams) + " g").c_str(), Act::empty_weight, 0, 0, w.grams);
+  }
+  lv_obj_t* r2 = row(c);
+  lv_obj_t* g = textField(r2, "", "g", true);
+  button(r2, t(T::ok), Act::empty_weight, 0, 0, 0, g);
+}
+
+void drawWriting(lv_obj_t* c) {
+  lv_obj_t* sp = lv_spinner_create(c, 1000, 60);
+  lv_obj_set_size(sp, 64, 64);
+  label(c, t(T::write_keep_tag), &pss_font_28);
+  std::string step = t(T::write_planning);
+  if (view.writeBlock > 0) {
+    step = fmt(T::write_writing, std::to_string(view.writeBlock) + "/" + std::to_string(view.writeBlocks));
+  }
+  label(c, step, &pss_font_20, kMuted);
+}
+
+void drawSettings(lv_obj_t* c) {
+  label(c, std::string(t(T::settings_station)) + ": " + status.stationId + "  (" + status.version + ")",
+        &pss_font_16, kMuted);
+  label(c, std::string(t(T::settings_server)) + ": " + (status.server.empty() ? "-" : status.server), &pss_font_16,
+        kMuted);
+  weightBlock(c);
+
+  lv_obj_t* r = row(c);
+  button(r, (std::string(LV_SYMBOL_EYE_OPEN " ") + t(T::settings_look)).c_str(), Act::open_look);
+  button(r, t(T::settings_tare), Act::tare);
+  button(r, t(T::settings_rotate), Act::flip);
+
+  label(c, t(T::settings_calibrate_hint), &pss_font_16, kMuted);
+  lv_obj_t* r2 = row(c);
+  lv_obj_t* g = textField(r2, "", "g", true);
+  button(r2, t(T::settings_calibrate), Act::calibrate, 0, 0, 0, g);
+
+  lv_obj_t* r3 = row(c);
+  button(r3, (std::string(LV_SYMBOL_WIFI " ") + t(T::settings_network)).c_str(), Act::open_portal);
+  button(r3, (std::string(LV_SYMBOL_REFRESH " ") + t(T::settings_restart)).c_str(), Act::restart);
+  if (status.portal) {
+    label(c, fmt(T::setup_portal, status.apName), &pss_font_16, kAccentText);
+    label(c, fmt(T::setup_portal_pass, status.apPass), &pss_font_16, kAccentText);
+  }
+}
+
+void drawSetup(lv_obj_t* c) {
+  label(c, t(T::setup_title), &pss_font_28);
+  label(c, fmt(T::setup_portal, status.apName), &pss_font_20);
+  label(c, fmt(T::setup_portal_pass, status.apPass), &pss_font_28, kAccentText);
+  label(c, status.stationId, &pss_font_16, kMuted);
+  lv_obj_t* r = row(c);
+  button(r, (std::string(LV_SYMBOL_EYE_OPEN " ") + t(T::settings_look)).c_str(), Act::open_look);
+}
+
+// A choice button: the current one is outlined.
+lv_obj_t* choice(lv_obj_t* parent, const std::string& text, bool current, Act act, int index) {
+  lv_obj_t* b = button(parent, ((current ? LV_SYMBOL_OK " " : "") + text).c_str(), act, index);
+  if (current) {
+    lv_obj_set_style_border_width(b, 3, 0);
+    lv_obj_set_style_border_color(b, kText, 0);
+  }
+  return b;
+}
+
+void drawLook(lv_obj_t* c) {
+  if (view.lookOffline) label(c, t(T::look_offline), &pss_font_16, kMuted);
+
+  label(c, t(T::settings_language), &pss_font_20, kMuted);
+  lv_obj_t* r = row(c);
+  for (std::size_t i = 0; i < view.languages.size(); ++i) {
+    const AssetInfo& l = view.languages[i];
+    choice(r, l.name.empty() ? l.id : l.name, l.id == view.texts->code(), Act::pick_lang, static_cast<int>(i));
+  }
+
+  label(c, t(T::look_skin), &pss_font_20, kMuted);
+  lv_obj_t* r2 = row(c);
+  for (std::size_t i = 0; i < view.skins.size(); ++i) {
+    const AssetInfo& s = view.skins[i];
+    choice(r2, s.name.empty() ? s.id : s.name, s.id == view.skin.id, Act::pick_skin, static_cast<int>(i));
+  }
+}
+
+const char* titleOf(Screen s) {
+  switch (s) {
+    case Screen::materials: return t(T::pick_material);
+    case Screen::spools: return t(T::pick_spool);
+    case Screen::slots: return t(T::pick_slot);
+    case Screen::empty_weight: return t(T::empty_title);
+    case Screen::writing: return t(T::write_title);
+    case Screen::settings: return t(T::settings_title);
+    case Screen::look: return t(T::settings_look);
+    default: return nullptr;
+  }
+}
+
+// signature is everything a screen shows except the live weight, so a weight
+// change updates two labels instead of redrawing the screen.
+std::string signature() {
+  std::string s = std::to_string(static_cast<int>(view.screen)) + "|" + view.texts->code() +
+                  std::to_string(reinterpret_cast<std::uintptr_t>(view.texts.get())) + view.skin.id +
+                  std::to_string(view.skin.accent) + std::to_string(view.languages.size()) +
+                  std::to_string(view.skins.size()) + std::to_string(view.lookOffline) +
+                  "|" + std::to_string(view.online) + std::to_string(status.wifi) + std::to_string(status.portal) + "|" + view.stationName + "|" +
+                  view.tagUid + view.tagFormat + view.tagMatch + std::to_string(view.tagRead) + "|" +
+                  std::to_string(view.busy) + std::to_string(static_cast<int>(view.message.key)) +
+                  view.message.detail + "|" + std::to_string(view.writeBlock) + "|" + view.query +
+                  std::to_string(view.inStock) + std::to_string(view.materials.size()) +
+                  std::to_string(view.spools.size()) + std::to_string(view.printers.size());
+  if (view.spool) {
+    s += "|" + std::to_string(view.spool->id) + formatGrams(view.spool->remainingG) + view.spool->tool +
+         std::to_string(view.spool->tagged);
+  }
+  return s;
+}
+
+void redraw() {
+  applySkin(view.skin);
+  taps.clear();
+  lv_obj_clean(root);
+  weightLabel = nullptr;
+  steadyLabel = nullptr;
+
+  const bool setup = !status.wifi && status.portal && view.screen == Screen::home && status.server.empty();
+  const char* title = titleOf(view.screen);
+  topBar(setup ? t(T::setup_title)
+               : title != nullptr ? title
+                                  : (view.stationName.empty() ? t(T::home_title) : view.stationName.c_str()),
+         view.screen != Screen::home);
+
+  lv_obj_t* c = nullptr;
+  body(c);
+  messageLine(c);
+
+  if (setup) {
+    drawSetup(c);
+  } else {
+    switch (view.screen) {
+      case Screen::home: drawHome(c); break;
+      case Screen::spool: drawSpool(c); break;
+      case Screen::materials: drawMaterials(c); break;
+      case Screen::spools: drawSpools(c); break;
+      case Screen::slots: drawSlots(c); break;
+      case Screen::empty_weight: drawEmptyWeight(c); break;
+      case Screen::writing: drawWriting(c); break;
+      case Screen::settings: drawSettings(c); break;
+      case Screen::look: drawLook(c); break;
+      case Screen::setup: drawSetup(c); break;
+    }
+  }
+
+  if (view.busy && view.screen != Screen::writing) {
+    lv_obj_t* sp = lv_spinner_create(root, 1000, 60);
+    lv_obj_set_size(sp, 48, 48);
+    lv_obj_align(sp, LV_ALIGN_TOP_RIGHT, -60, 50);
+  }
+
+  keyboard = lv_keyboard_create(root);
+  lv_obj_add_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_event_cb(keyboard, hideKeyboard, LV_EVENT_ALL, nullptr);
+}
+
+}  // namespace
+
+void uiBegin() {
+  root = lv_scr_act();
+  lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_all(root, 0, 0);
+  lv_obj_set_style_pad_gap(root, 0, 0);
+  applySkin(view.skin);
+}
+
+void uiLoop() {
+  if (snapshot(seen, view, status)) {
+    seen = view.revision;
+    const std::string sig = signature();
+    if (sig != drawnSignature) {
+      drawnSignature = sig;
+      redraw();
+    } else if (weightLabel != nullptr) {
+      lv_label_set_text(weightLabel, (formatGrams(view.grossG) + " g").c_str());
+      if (steadyLabel != nullptr) lv_label_set_text(steadyLabel, view.stable ? LV_SYMBOL_OK : "");
+    }
+  }
+  lv_timer_handler();
+}
+
+}  // namespace pss

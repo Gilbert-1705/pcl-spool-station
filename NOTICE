@@ -1,0 +1,22 @@
+PCL Spool Station
+Licensed under the MIT License (see LICENSE).
+
+This project builds on, but does not contain, the following works:
+
+- OpenPrintTag specification, Copyright 2025 Prusa Research a.s., MIT License.
+  extension/internal/opt/tables_gen.go is generated from its data files, and
+  extension/internal/opt/testdata/openprinttag_sample_01.hex is one of its
+  test images.
+- Prusa Connect Local SDK and component library, Prusa Research a.s., Open
+  Community License v1.1 with its add-ons. Fetched at build time into .core,
+  not part of this repository.
+- ELECHOUSE ST25R3916 and NFC-RFAL libraries, STMicroelectronics and
+  ELECHOUSE, STMicroelectronics license SLA0052. Fetched at build time into
+  firmware/.nfc, not part of this repository. A firmware image built from
+  this repository contains them; whoever passes such an image on must follow
+  SLA0052 (among other things, use with STMicroelectronics devices only).
+- LVGL (MIT), LovyanGFX (FreeBSD), Adafruit NAU7802 and BusIO (BSD),
+  ArduinoJson (MIT): PlatformIO libraries, fetched at build time.
+- Montserrat (SIL Open Font License 1.1) and Font Awesome 5 Free (SIL Open
+  Font License 1.1), as shipped by LVGL v8.3.11: converted to LVGL fonts at
+  build time by firmware/tools/gen_fonts.py.

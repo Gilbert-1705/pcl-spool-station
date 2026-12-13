@@ -1,0 +1,223 @@
+// The station's behaviour, free of hardware and screen code: what happens when
+// a tag arrives, a weight settles, a person taps a button or the PCL page sends
+// a spool. The worker task drives it; the screen draws its View.
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "core/i18n.hpp"
+#include "core/model.hpp"
+#include "core/skin.hpp"
+
+namespace pss {
+
+// StateAnswer is what a state post brings back.
+struct StateAnswer {
+  std::optional<Selection> selection;
+  std::optional<Prefs> prefs;
+};
+
+// Backend is the device API. PclClient implements it over HTTPS; tests fake it.
+class Backend {
+ public:
+  virtual ~Backend() = default;
+  virtual Result<Hello> hello(const std::string& lang, const std::string& skin, bool prefsChanged) = 0;
+  virtual Result<StateAnswer> state(float grossG, bool stable, const std::string& tagUid, const std::string& screen,
+                                    std::int64_t spoolId) = 0;
+  virtual Result<Assets> assets() = 0;
+  virtual Result<Prefs> setPrefs(const std::string& lang, const std::string& skin) = 0;
+  virtual Result<std::string> languageFile(const std::string& code) = 0;
+  virtual Result<std::string> skinFile(const std::string& id) = 0;
+  virtual Result<TagView> readTag(const std::string& uid, const std::vector<std::uint8_t>& memory) = 0;
+  virtual Result<Page> materials(const std::string& query, int offset, bool inStock) = 0;
+  virtual Result<Page> spools(const std::string& material, int offset) = 0;
+  virtual Result<SpoolView> spool(std::int64_t id) = 0;
+  virtual Result<std::vector<PrinterRow>> printers() = 0;
+  virtual Result<SpoolView> weigh(std::int64_t id, float grossG, float emptyG) = 0;
+  virtual Result<SpoolView> createSpool(const std::string& material, float grossG, float emptyG) = 0;
+  virtual Result<SpoolView> assign(std::int64_t id, const std::string& printer, const std::string& tool) = 0;
+  virtual Result<SpoolView> unassign(std::int64_t id, const std::string& printer, const std::string& tool) = 0;
+  virtual Result<Plan> plan(const std::string& uid, std::int64_t spool, const std::vector<std::uint8_t>& memory) = 0;
+  virtual Result<TagView> confirm(const std::string& uid, const std::string& token,
+                                  const std::vector<std::uint8_t>& memory) = 0;
+};
+
+// TagIo reaches the tag in the field. The NFC driver implements it.
+class TagIo {
+ public:
+  virtual ~TagIo() = default;
+  virtual bool writeBlock(int block, const std::uint8_t* data, int len) = 0;
+  virtual bool readMemory(std::vector<std::uint8_t>& out) = 0;
+};
+
+// AssetCache keeps language and skin files on the station, so they work
+// offline and after a restart. kind is "lang" or "skin".
+class AssetCache {
+ public:
+  virtual ~AssetCache() = default;
+  virtual bool load(const std::string& kind, const std::string& id, std::string& rev, std::string& data) = 0;
+  virtual bool save(const std::string& kind, const std::string& id, const std::string& rev,
+                    const std::string& data) = 0;
+  virtual void remove(const std::string& kind, const std::string& id) = 0;
+};
+
+enum class Screen : std::uint8_t {
+  home,
+  spool,
+  materials,
+  spools,
+  slots,
+  empty_weight,
+  writing,
+  settings,
+  look,
+  setup
+};
+
+const char* screenName(Screen s);
+
+struct Message {
+  T key = T::count_;  // count_: no message
+  std::string detail;
+  bool error = false;
+};
+
+struct View {
+  std::uint32_t revision = 0;
+  Screen screen = Screen::home;
+  std::shared_ptr<const Catalog> texts = Catalog::builtin("en");
+  Skin skin = builtinSkins().front();
+
+  // The look screen: what can be chosen. Offline only the built-in ones.
+  std::vector<AssetInfo> languages;
+  std::vector<AssetInfo> skins;
+  bool lookOffline = false;
+
+  bool online = false;
+  std::string stationName;
+
+  float grossG = 0;
+  bool stable = false;
+
+  bool tagPresent = false;
+  bool tagRead = false;
+  std::string tagUid;
+  std::string tagFormat;
+  std::string tagMatch;
+  std::string tagMaterial;  // what an unlinked OpenPrintTag says
+
+  std::optional<SpoolView> spool;
+  float bookedG = -1;  // the last booking for this spool, -1 for none
+
+  std::string query;
+  bool inStock = true;
+  std::vector<MaterialRow> materials;
+  int materialsNext = -1;
+  std::optional<MaterialRow> material;
+  std::vector<SpoolView> spools;
+  int spoolsNext = -1;
+  std::vector<PrinterRow> printers;
+  std::vector<EmptyWeight> emptyWeights;
+
+  int writeBlock = -1;  // the block being written, for the progress line
+  int writeBlocks = 0;
+
+  bool busy = false;
+  Message message;
+};
+
+class Flow {
+ public:
+  Flow(Backend& backend, TagIo& tags, AssetCache& cache) : backend_(backend), tags_(tags), cache_(cache) {}
+
+  [[nodiscard]] const View& view() const { return view_; }
+
+  // onChange is called after every change of the view, also in the middle of
+  // a slow operation, so the screen can show progress.
+  std::function<void()> onChange;
+
+  // onPrefs is called when the language or skin changes, to keep them over
+  // a restart. pending: chosen here while offline, not yet on the server.
+  std::function<void(const std::string& lang, const std::string& skin, bool pending)> onPrefs;
+
+  // boot shows the language and skin kept from the last run, from the cache
+  // or built in, before the network is up.
+  void boot(const std::string& lang, const std::string& skin, bool pending);
+  void setOnline(bool online);
+
+  // connect says hello; it sets the name, presets, language and skin.
+  bool connect();
+
+  // tick posts the live state every second while it changes and every ten
+  // seconds otherwise, and opens a spool the page sent.
+  void tick(std::uint32_t nowMs, float grossG, bool stable);
+
+  // NFC events from the reader task.
+  void tagArrived(const std::string& uid, const std::vector<std::uint8_t>& memory);
+  void tagLeft();
+
+  // What a person taps.
+  void home();
+  void back();
+  void openSettings();
+  void openLook();
+  void chooseLanguage(std::size_t index);
+  void chooseSkin(std::size_t index);
+  void chooseSpool();
+  void search(const std::string& query);
+  void toggleStock();
+  void moreMaterials();
+  void pickMaterial(std::size_t index);
+  void moreSpools();
+  void pickSpool(std::size_t index);
+  void addSpoolFromScale();
+  void book();
+  void pickEmptyWeight(float grams);
+  void writeTag();
+  void chooseSlot();
+  void pickSlot(std::size_t printer, std::size_t tool);
+  void takeOut();
+  void dismissMessage();
+
+ private:
+  enum class Waiting : std::uint8_t { nothing, book, create };
+
+  void changed() {
+    ++view_.revision;
+    if (onChange) onChange();
+  }
+  void show(Screen s);
+  void fail(const Problem& p);
+  void note(T key, const std::string& detail = "");
+  void openSpool(const SpoolView& s);
+  void loadSpool(std::int64_t id);
+  void loadMaterials(bool append);
+  void applyPrefs(const Prefs& p);
+  bool useLanguage(const std::string& code, const std::string& rev);
+  bool useSkin(const std::string& id, const std::string& rev);
+  void keepPrefs(bool pending);
+
+  Backend& backend_;
+  TagIo& tags_;
+  AssetCache& cache_;
+  View view_;
+  std::string langRev_;
+  std::string skinRev_;
+  bool prefsPending_ = false;
+  std::vector<std::uint8_t> tagMemory_;
+  Waiting waiting_ = Waiting::nothing;
+  std::uint32_t lastPost_ = 0;
+  bool posted_ = false;
+  float postedG_ = 0;
+  bool postedStable_ = false;
+  std::string postedTag_;
+  Screen postedScreen_ = Screen::home;
+  Screen before_ = Screen::home;
+};
+
+}  // namespace pss

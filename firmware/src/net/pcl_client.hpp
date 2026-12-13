@@ -1,0 +1,54 @@
+// The device API over HTTP(S), with the PCL API token.
+#pragma once
+
+#include <string>
+
+#include "core/flow.hpp"
+
+namespace pss {
+
+class PclClient : public Backend {
+ public:
+  // server: http(s)://host[:port]; module: the namespace the extension is
+  // mounted under.
+  void configure(const std::string& server, const std::string& token, const std::string& module,
+                 const std::string& station, const std::string& firmware);
+
+  Result<Hello> hello(const std::string& lang, const std::string& skin, bool prefsChanged) override;
+  Result<StateAnswer> state(float grossG, bool stable, const std::string& tagUid, const std::string& screen,
+                            std::int64_t spoolId) override;
+  Result<Assets> assets() override;
+  Result<Prefs> setPrefs(const std::string& lang, const std::string& skin) override;
+  Result<std::string> languageFile(const std::string& code) override;
+  Result<std::string> skinFile(const std::string& id) override;
+  Result<TagView> readTag(const std::string& uid, const std::vector<std::uint8_t>& memory) override;
+  Result<Page> materials(const std::string& query, int offset, bool inStock) override;
+  Result<Page> spools(const std::string& material, int offset) override;
+  Result<SpoolView> spool(std::int64_t id) override;
+  Result<std::vector<PrinterRow>> printers() override;
+  Result<SpoolView> weigh(std::int64_t id, float grossG, float emptyG) override;
+  Result<SpoolView> createSpool(const std::string& material, float grossG, float emptyG) override;
+  Result<SpoolView> assign(std::int64_t id, const std::string& printer, const std::string& tool) override;
+  Result<SpoolView> unassign(std::int64_t id, const std::string& printer, const std::string& tool) override;
+  Result<Plan> plan(const std::string& uid, std::int64_t spool, const std::vector<std::uint8_t>& memory) override;
+  Result<TagView> confirm(const std::string& uid, const std::string& token,
+                          const std::vector<std::uint8_t>& memory) override;
+
+ private:
+  struct Answer {
+    int status = 0;  // 0: no answer
+    std::string body;
+  };
+
+  Answer request(const char* method, const std::string& path, const std::string& body);
+  Result<SpoolView> spoolAnswer(const Answer& a);
+  Result<std::string> file(const std::string& path);
+  static Problem problemOf(const Answer& a);
+
+  std::string base_;
+  std::string token_;
+  std::string station_;
+  std::string firmware_;
+};
+
+}  // namespace pss

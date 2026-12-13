@@ -1,0 +1,326 @@
+<!--
+  Every station this module knows, live, and a way to send a spool to one.
+-->
+<script lang="ts">
+  import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from '@prusa/connect-ui';
+  import { formatDateTime, formatNumber } from '@prusa/connect-ui/i18n';
+
+  import {
+    type Assets,
+    type MaterialRow,
+    readAssets,
+    readStations,
+    Refused,
+    renameStation,
+    searchMaterials,
+    sendSpool,
+    setLanguage,
+    setSkin,
+    type SpoolRow,
+    spoolsOf,
+    type Station,
+    swatch,
+    withdraw,
+  } from '../api';
+  import { heldHost } from '../host';
+  import LooksCard from './looks-card.svelte';
+
+  const host = heldHost();
+  const t = host.t;
+
+  let stations = $state<Station[] | undefined>(undefined);
+  let problem = $state('');
+  let notice = $state('');
+
+  // The station a spool is being chosen for, and the choice in progress.
+  let choosingFor = $state('');
+  let query = $state('');
+  let materials = $state<MaterialRow[]>([]);
+  let material = $state<MaterialRow | undefined>(undefined);
+  let spools = $state<SpoolRow[]>([]);
+  let searching = $state(false);
+
+  let renaming = $state('');
+  let newName = $state('');
+
+  let looks = $state<Assets>({ languages: [], skins: [] });
+
+  const loadLooks = async (): Promise<void> => {
+    try {
+      looks = await readAssets();
+    } catch (error) {
+      problem = explain(error);
+    }
+  };
+
+  $effect(() => {
+    void loadLooks();
+  });
+
+  const choose = async (change: () => Promise<unknown>): Promise<void> => {
+    try {
+      await change();
+      await load();
+    } catch (error) {
+      problem = explain(error);
+    }
+  };
+
+  const explain = (error: unknown): string => {
+    if (error instanceof Refused && error.code) {
+      return t(`error.${error.code}`, { detail: error.message });
+    }
+
+    return t('page.failed', { detail: String(error) });
+  };
+
+  const load = async (signal?: AbortSignal): Promise<void> => {
+    try {
+      stations = await readStations(signal);
+      problem = '';
+    } catch (error) {
+      if (!signal?.aborted) problem = explain(error);
+    }
+  };
+
+  $effect(() => {
+    const stop = new AbortController();
+    void load(stop.signal);
+    const timer = setInterval(() => void load(stop.signal), 1500);
+    const leave = (): void => {
+      clearInterval(timer);
+      stop.abort();
+    };
+    host.signal.addEventListener('abort', leave, { once: true });
+
+    return leave;
+  });
+
+  const search = async (): Promise<void> => {
+    searching = true;
+    material = undefined;
+    spools = [];
+    try {
+      materials = await searchMaterials(query.trim());
+    } catch (error) {
+      problem = explain(error);
+    } finally {
+      searching = false;
+    }
+  };
+
+  const pick = async (row: MaterialRow): Promise<void> => {
+    material = row;
+    try {
+      spools = await spoolsOf(row.uuid);
+    } catch (error) {
+      problem = explain(error);
+    }
+  };
+
+  const send = async (station: Station, spool: SpoolRow): Promise<void> => {
+    try {
+      await sendSpool(station.id, spool.id);
+      notice = t('page.sent', { spool: `${spool.brand} ${spool.material}`, station: station.name });
+      choosingFor = '';
+      await load();
+    } catch (error) {
+      problem = explain(error);
+    }
+  };
+
+  const saveName = async (station: Station): Promise<void> => {
+    try {
+      await renameStation(station.id, newName.trim());
+      renaming = '';
+      await load();
+    } catch (error) {
+      problem = explain(error);
+    }
+  };
+
+  const field = 'h-8 rounded-sm border border-border bg-background px-2 text-sm text-foreground';
+</script>
+
+<section class="flex flex-col gap-4">
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-lg font-semibold">{t('page.title')}</h1>
+  </header>
+
+  <p class="text-sm text-muted-foreground">{t('page.intro')}</p>
+
+  {#if problem}<p aria-live="polite" class="text-sm text-destructive-text">{problem}</p>{/if}
+  {#if notice}<p aria-live="polite" class="text-sm">{notice}</p>{/if}
+
+  {#if !stations}
+    <p class="text-sm text-muted-foreground">{t('page.loading')}</p>
+  {:else if stations.length === 0}
+    <Card>
+      <CardContent>
+        <p class="text-sm">{t('page.none')}</p>
+      </CardContent>
+    </Card>
+  {/if}
+
+  {#each stations ?? [] as station (station.id)}
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <span class="flex flex-wrap items-center gap-2">
+            {station.name}
+            <Badge variant={station.live?.online ? 'success' : 'secondary'}>
+              {station.live?.online ? t('station.online') : t('station.offline')}
+            </Badge>
+            <span class="text-xs font-normal text-muted-foreground">{station.id} · {station.firmware}</span>
+          </span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div class="flex flex-col gap-3">
+          {#if station.live?.online}
+            <p class="text-2xl font-semibold tabular-nums">
+              {t('station.gross', { grams: formatNumber(station.live.gross_g, { maximumFractionDigits: 1 }) })}
+              {#if !station.live.stable}<span class="text-sm font-normal text-muted-foreground">
+                  {t('station.settling')}</span
+                >{/if}
+            </p>
+            <p class="text-sm text-muted-foreground">
+              {station.live.tag_uid ? t('station.tag', { uid: station.live.tag_uid }) : t('station.no_tag')}
+            </p>
+          {:else}
+            <p class="text-sm text-muted-foreground">{t('station.last_seen', { when: formatDateTime(station.last_seen) })}</p>
+          {/if}
+
+          {#if station.selection}
+            <p class="flex flex-wrap items-center gap-2 text-sm">
+              {t('station.waiting', { spool: station.selection.spool_id ?? '' })}
+              <Button variant="ghost" size="sm" onclick={() => void withdraw(station.id).then(() => load())}>
+                {t('station.withdraw')}
+              </Button>
+            </p>
+          {/if}
+
+          <div class="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              onclick={() => {
+                choosingFor = choosingFor === station.id ? '' : station.id;
+                materials = [];
+                material = undefined;
+                spools = [];
+              }}
+            >
+              {t('station.choose')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onclick={() => {
+                renaming = station.id;
+                newName = station.name;
+              }}>{t('station.rename')}</Button
+            >
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3 text-sm">
+            <label class="flex items-center gap-2">
+              {t('station.language')}
+              <select
+                class={field}
+                value={station.lang}
+                onchange={(event) => void choose(() => setLanguage(station.id, event.currentTarget.value))}
+              >
+                {#each looks.languages as lang (lang.id)}
+                  <option value={lang.id}>{lang.name}</option>
+                {/each}
+              </select>
+            </label>
+            <label class="flex items-center gap-2">
+              {t('station.skin')}
+              <select
+                class={field}
+                value={station.skin}
+                onchange={(event) => void choose(() => setSkin(station.id, event.currentTarget.value))}
+              >
+                {#each looks.skins as skin (skin.id)}
+                  <option value={skin.id}>{skin.name}</option>
+                {/each}
+              </select>
+            </label>
+          </div>
+
+          {#if renaming === station.id}
+            <form
+              class="flex flex-wrap items-center gap-2"
+              onsubmit={(event) => {
+                event.preventDefault();
+                void saveName(station);
+              }}
+            >
+              <input class={field} bind:value={newName} maxlength="40" required aria-label={t('station.name')} />
+              <Button type="submit" size="sm">{t('page.save')}</Button>
+              <Button variant="ghost" size="sm" onclick={() => (renaming = '')}>{t('page.cancel')}</Button>
+            </form>
+          {/if}
+
+          {#if choosingFor === station.id}
+            <div class="flex flex-col gap-3 rounded-md border border-border p-3">
+              <form
+                class="flex flex-wrap items-center gap-2"
+                onsubmit={(event) => {
+                  event.preventDefault();
+                  void search();
+                }}
+              >
+                <input class={field} bind:value={query} placeholder={t('choose.search')} aria-label={t('choose.search')} />
+                <Button type="submit" size="sm" pending={searching}>{t('choose.find')}</Button>
+              </form>
+
+              {#if !material}
+                <ul class="flex flex-col gap-1">
+                  {#each materials as row (row.uuid)}
+                    <li>
+                      <button
+                        class="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-sm hover:bg-muted"
+                        onclick={() => void pick(row)}
+                      >
+                        <span class="size-3 rounded-full border border-border" style:background={swatch(row.color)}></span>
+                        <span class="font-medium">{row.brand}</span>
+                        <span>{row.name}</span>
+                        <span class="text-muted-foreground">{t('choose.spools', { count: row.spools })}</span>
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              {:else}
+                <p class="text-sm font-medium">{material.brand} {material.name}</p>
+                {#if spools.length === 0}
+                  <p class="text-sm text-muted-foreground">{t('choose.no_spools')}</p>
+                {/if}
+                <ul class="flex flex-col gap-1">
+                  {#each spools as spool (spool.id)}
+                    <li class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <span>
+                        #{spool.id} · {t('choose.remaining', {
+                          grams: formatNumber(spool.remaining_g, { maximumFractionDigits: 0 }),
+                        })}
+                        {#if spool.location}· {spool.location}{/if}
+                        {#if spool.tagged}<Badge variant="secondary">{t('choose.tagged')}</Badge>{/if}
+                      </span>
+                      <Button size="sm" onclick={() => void send(station, spool)}>{t('choose.send')}</Button>
+                    </li>
+                  {/each}
+                </ul>
+                <div>
+                  <Button variant="ghost" size="sm" onclick={() => (material = undefined)}>{t('choose.back')}</Button>
+                </div>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      </CardContent>
+    </Card>
+  {/each}
+
+  <LooksCard {looks} onchange={loadLooks} />
+</section>

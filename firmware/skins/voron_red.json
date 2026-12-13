@@ -1,0 +1,18 @@
+{
+  "format": "pss-skin/1",
+  "id": "voron_red",
+  "name": "Voron Red",
+  "colors": {
+    "accent": "#ED3023",
+    "accent_text": "#F0504A",
+    "on_accent": "#FFFFFF",
+    "secondary": "#2A2A2A",
+    "on_secondary": "#F2F2F2",
+    "background": "#121212",
+    "bar": "#2A2A2A",
+    "text": "#F2F2F2",
+    "muted": "#A0A0A0",
+    "error": "#FFB020",
+    "success": "#71C7A2"
+  }
+}

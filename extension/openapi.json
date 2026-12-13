@@ -1,0 +1,719 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PCL Spool Station",
+    "version": "0.2.0",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "paths": {
+    "/device/v1/hello": {
+      "post": {
+        "operationId": "deviceHello",
+        "summary": "Station hello",
+        "description": "A station introduces itself after boot and after every reconnect. The answer carries its name, language and the empty spool presets.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/device/v1/state": {
+      "post": {
+        "operationId": "deviceState",
+        "summary": "Station live state",
+        "description": "A station posts its weight, stability and the tag in its field. The answer may carry a choice made on the page.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/device/v1/tags/read": {
+      "post": {
+        "operationId": "deviceTagRead",
+        "summary": "Read a tag",
+        "description": "The station posts the raw user memory of a tag. The answer says what the tag holds and which spool it belongs to.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/device/v1/tags/plan": {
+      "post": {
+        "operationId": "deviceTagPlan",
+        "summary": "Plan a tag write",
+        "description": "Builds the OpenPrintTag image for a spool and a tag. The station writes it and confirms with the read-back.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/device/v1/tags/confirm": {
+      "post": {
+        "operationId": "deviceTagConfirm",
+        "summary": "Confirm a tag write",
+        "description": "Compares the read-back with the planned image and links the tag to the spool when they match.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/device/v1/materials": {
+      "get": {
+        "operationId": "deviceMaterials",
+        "summary": "Materials for the screen",
+        "description": "One page of materials from the Materials extension, compact for the station's screen.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        }
+      }
+    },
+    "/device/v1/spools": {
+      "get": {
+        "operationId": "deviceSpools",
+        "summary": "Spools for the screen",
+        "description": "One page of spools, of one material or all, compact for the station's screen.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        }
+      },
+      "post": {
+        "operationId": "deviceSpoolCreate",
+        "summary": "Add a spool from the scale",
+        "description": "Adds one spool of a material, with the remaining weight taken from the scale.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/device/v1/printers": {
+      "get": {
+        "operationId": "devicePrinters",
+        "summary": "Printers and their slots",
+        "description": "The printers Materials knows, with the slots (or heads) a spool can be assigned to.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        }
+      }
+    },
+    "/device/v1/spools/{id}/weigh": {
+      "post": {
+        "operationId": "deviceSpoolWeigh",
+        "summary": "Book a weight",
+        "description": "Books the filament left on a spool from its gross weight on the scale.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/device/v1/spools/{id}/assign": {
+      "post": {
+        "operationId": "deviceSpoolAssign",
+        "summary": "Assign a spool to a printer tool",
+        "description": "Puts the spool into a printer's slot or head through Materials.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deviceSpoolUnassign",
+        "summary": "Unassign a printer tool",
+        "description": "Empties a printer's slot or head through Materials.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stations": {
+      "get": {
+        "operationId": "pageStations",
+        "summary": "The stations",
+        "description": "Every station this module knows, with its live state and a pending choice.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        }
+      }
+    },
+    "/stations/{id}": {
+      "patch": {
+        "operationId": "pageStationChange",
+        "summary": "Change a station",
+        "description": "Changes a station's name, language or skin.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stations/{id}/select": {
+      "post": {
+        "operationId": "pageStationSelect",
+        "summary": "Send a choice to a station",
+        "description": "Holds a spool or material for the station, which opens it on its next state post.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "pageStationUnselect",
+        "summary": "Withdraw a choice",
+        "description": "Drops a choice the station has not picked up yet.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/device/v1/spools/{id}": {
+      "get": {
+        "operationId": "deviceSpoolGet",
+        "summary": "One spool",
+        "description": "One spool by its Materials id, compact for the station's screen.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        }
+      }
+    },
+    "/device/v1/assets": {
+      "get": {
+        "operationId": "deviceAssets",
+        "summary": "Languages and skins",
+        "description": "The languages and skins a station can choose: built in and uploaded.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        }
+      }
+    },
+    "/device/v1/languages/{code}": {
+      "get": {
+        "operationId": "deviceLanguage",
+        "summary": "A language file",
+        "description": "The language file (pss-lang/1) for code: the uploaded one, else the built-in one.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/device/v1/skins/{id}": {
+      "get": {
+        "operationId": "deviceSkin",
+        "summary": "A skin file",
+        "description": "The skin file (pss-skin/1) for id: the uploaded one, else the built-in one.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/device/v1/station": {
+      "patch": {
+        "operationId": "devicePrefs",
+        "summary": "Choose language or skin",
+        "description": "A person chose a language or skin on the station. Answers the station's prefs with file revisions.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/assets": {
+      "get": {
+        "operationId": "pageAssets",
+        "summary": "Languages and skins for the page",
+        "description": "Every language and skin, built in and uploaded, with how much of a language is translated.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        }
+      }
+    },
+    "/languages/{code}": {
+      "get": {
+        "operationId": "pageGetLanguage",
+        "summary": "Download a language file",
+        "description": "The language file for code; English serves as the template for a new language.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "pagePutLanguage",
+        "summary": "Upload a language file",
+        "description": "Checks and stores a language file (pss-lang/1). Texts with other placeholders than the English ones are refused.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "pageDeleteLanguage",
+        "summary": "Delete an uploaded language file",
+        "description": "Removes an uploaded file; a built-in language is the built-in one again.",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/skins/{id}": {
+      "get": {
+        "operationId": "pageGetSkin",
+        "summary": "Download a skin file",
+        "description": "The skin file for id.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "pagePutSkin",
+        "summary": "Upload a skin file",
+        "description": "Checks and stores a skin file (pss-skin/1).",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "pageDeleteSkin",
+        "summary": "Delete an uploaded skin file",
+        "description": "Removes an uploaded file; a built-in skin is the built-in one again.",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

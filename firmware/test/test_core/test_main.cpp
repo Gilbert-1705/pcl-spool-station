@@ -1,0 +1,628 @@
+// Native tests of the station's logic: no hardware, no network.
+#include <unity.h>
+
+#include <map>
+
+#include "core/codec.hpp"
+#include "core/flow.hpp"
+#include "core/i18n.hpp"
+#include "core/model.hpp"
+#include "core/scale_filter.hpp"
+#include "core/skin.hpp"
+
+using namespace pss;
+
+void setUp() {}
+void tearDown() {}
+
+// ---- codec ----
+
+void test_base64_round_trip() {
+  for (std::size_t n = 0; n < 10; ++n) {
+    std::vector<std::uint8_t> in;
+    for (std::size_t i = 0; i < n; ++i) in.push_back(static_cast<std::uint8_t>(i * 37 + 1));
+    std::vector<std::uint8_t> out;
+    TEST_ASSERT_TRUE(base64Decode(base64Encode(in), out));
+    TEST_ASSERT_TRUE(in == out);
+  }
+  TEST_ASSERT_EQUAL_STRING("4UAoAQ==", base64Encode({0xE1, 0x40, 0x28, 0x01}).c_str());
+  std::vector<std::uint8_t> out;
+  TEST_ASSERT_FALSE(base64Decode("abc", out));
+  TEST_ASSERT_FALSE(base64Decode("a=bc", out));
+  TEST_ASSERT_FALSE(base64Decode("ab!c", out));
+}
+
+void test_uid_and_station_id() {
+  const std::uint8_t lsb[8] = {0x78, 0x56, 0x34, 0x12, 0x08, 0x01, 0x04, 0xE0};
+  TEST_ASSERT_EQUAL_STRING("E004010812345678", uidHex(lsb).c_str());
+  const std::uint8_t mac[6] = {0x3F, 0x9A, 0x0C, 0x11, 0xD2, 0xE4};
+  TEST_ASSERT_EQUAL_STRING("st_3f9a0c11d2e4", stationId(mac).c_str());
+}
+
+void test_format_grams() {
+  TEST_ASSERT_EQUAL_STRING("819.4", formatGrams(819.43F).c_str());
+  TEST_ASSERT_EQUAL_STRING("1000", formatGrams(999.98F).c_str());
+  TEST_ASSERT_EQUAL_STRING("0", formatGrams(0.02F).c_str());
+}
+
+// ---- i18n ----
+
+void test_every_text_in_both_languages() {
+  auto en = Catalog::builtin("en");
+  auto de = Catalog::builtin("de");
+  for (int i = 0; i < static_cast<int>(T::count_); ++i) {
+    const T k = static_cast<T>(i);
+    TEST_ASSERT_TRUE(std::string(en->tr(k)).size() > 0);
+    TEST_ASSERT_TRUE(samePlaceholders(de->tr(k), en->tr(k)));
+    TEST_ASSERT_EQUAL(k, keyOf(keyName(k)));
+  }
+  TEST_ASSERT_EQUAL_STRING("Spulenwaage", de->tr(T::home_title));
+  TEST_ASSERT_EQUAL_STRING("en", Catalog::builtin("fr")->code().c_str());
+  TEST_ASSERT_EQUAL(T::count_, keyOf("no_such_key"));
+  TEST_ASSERT_EQUAL(T::err_materials_missing, errorKey("station/MATERIALS_UNAVAILABLE"));
+  TEST_ASSERT_EQUAL(T::err_unauthorized, errorKey("http/401"));
+}
+
+void test_language_file() {
+  std::string why;
+  auto fr = Catalog::fromJson(R"({"format":"pss-lang/1","code":"fr","name":"Français","texts":{
+    "home_title":"Balance à bobines",
+    "spool_remaining":"%s g restants",
+    "spool_in_tool":"Dans %s",
+    "spool_booked":"%d g",
+    "ok":"D'accord 100 %%",
+    "no_such_key":"x"}})", &why);
+  TEST_ASSERT_NOT_NULL(fr.get());
+  TEST_ASSERT_EQUAL_STRING("fr", fr->code().c_str());
+  TEST_ASSERT_EQUAL_STRING("Balance à bobines", fr->tr(T::home_title));
+  TEST_ASSERT_EQUAL_STRING("%s g restants", fr->tr(T::spool_remaining));
+  TEST_ASSERT_EQUAL_STRING("D'accord 100 %", fr->tr(T::ok));
+  // Wrong placeholders stay English; so does what the file leaves out.
+  TEST_ASSERT_EQUAL_STRING("In %s, %s", fr->tr(T::spool_in_tool));
+  TEST_ASSERT_EQUAL_STRING("Saved: %s g left", fr->tr(T::spool_booked));
+  TEST_ASSERT_EQUAL_STRING("Cancel", fr->tr(T::cancel));
+  TEST_ASSERT_EQUAL(3, static_cast<int>(fr->translated()));
+  TEST_ASSERT_EQUAL(3, static_cast<int>(fr->skipped()));
+
+  // A German file lies over the built-in German.
+  auto de = Catalog::fromJson(R"({"format":"pss-lang/1","code":"de","texts":{"home_title":"Waage"}})");
+  TEST_ASSERT_EQUAL_STRING("Waage", de->tr(T::home_title));
+  TEST_ASSERT_EQUAL_STRING("Abbrechen", de->tr(T::cancel));
+
+  TEST_ASSERT_NULL(Catalog::fromJson(R"({"format":"pss-lang/2","code":"fr","texts":{}})", &why).get());
+  TEST_ASSERT_NULL(Catalog::fromJson(R"({"format":"pss-lang/1","code":"FR","texts":{}})", &why).get());
+  TEST_ASSERT_NULL(Catalog::fromJson("[", &why).get());
+  TEST_ASSERT_TRUE(validLangCode("pt-br"));
+  TEST_ASSERT_FALSE(validLangCode("p"));
+  TEST_ASSERT_FALSE(validLangCode("de_DE"));
+  TEST_ASSERT_FALSE(samePlaceholders("%n", ""));
+  TEST_ASSERT_FALSE(samePlaceholders("%s %s", "%s"));
+}
+
+void test_skins() {
+  TEST_ASSERT_EQUAL_STRING("prusa_pro", builtinSkins().front().id.c_str());
+  TEST_ASSERT_EQUAL(4, static_cast<int>(builtinSkins().size()));
+  TEST_ASSERT_EQUAL_HEX32(0xED3023, builtinSkin("voron_red").accent);
+  TEST_ASSERT_EQUAL_HEX32(0xF0504A, builtinSkin("voron_red").accentText);
+  TEST_ASSERT_EQUAL_STRING("prusa_pro", builtinSkin("nope").id.c_str());
+
+  Skin s;
+  TEST_ASSERT_TRUE(parseSkin(R"({"format":"pss-skin/1","id":"ocean","name":"Ocean",
+    "colors":{"accent":"#1E88E5","background":"#0B1520"}})", s));
+  TEST_ASSERT_EQUAL_STRING("Ocean", s.name.c_str());
+  TEST_ASSERT_EQUAL_HEX32(0x1E88E5, s.accent);
+  TEST_ASSERT_EQUAL_HEX32(0x1E88E5, s.accentText);  // follows the accent when not given
+  TEST_ASSERT_EQUAL_HEX32(builtinSkins().front().text, s.text);
+  std::string why;
+  TEST_ASSERT_FALSE(parseSkin(R"({"format":"pss-skin/1","id":"x","colors":{"accent":"red"}})", s, &why));
+  TEST_ASSERT_FALSE(parseSkin(R"({"format":"pss-skin/1","id":"X Y","colors":{}})", s, &why));
+}
+
+// ---- scale ----
+
+void test_weight_filter_tare_calibrate_steady() {
+  WeightFilter f(Calibration{1000, 100.0F});
+  std::uint32_t t = 0;
+  for (int i = 0; i < 9; ++i) f.add(1000 + 100 * 500, t += 100);  // 500 g
+  TEST_ASSERT_EQUAL_FLOAT(500.0F, f.grams());
+  TEST_ASSERT_FALSE(f.steady());  // not yet long enough
+
+  for (int i = 0; i < 12; ++i) f.add(1000 + 100 * 500 + (i % 2 ? 20 : -20), t += 100);  // ±0.2 g noise
+  TEST_ASSERT_TRUE(f.steady());
+
+  f.add(1000 + 100 * 9000, t += 100);  // one spike does not move the median
+  TEST_ASSERT_FLOAT_WITHIN(0.3F, 500.0F, f.grams());
+
+  f.tare();
+  for (int i = 0; i < 9; ++i) f.add(1000 + 100 * 500, t += 100);
+  TEST_ASSERT_EQUAL_FLOAT(0.0F, f.grams());
+
+  // Calibrate with 1000 g placed: counts grow by 200000, so 200 counts per gram.
+  for (int i = 0; i < 9; ++i) f.add(1000 + 100 * 500 + 200000, t += 100);
+  TEST_ASSERT_TRUE(f.calibrate(1000.0F));
+  for (int i = 0; i < 9; ++i) f.add(1000 + 100 * 500 + 100000, t += 100);
+  TEST_ASSERT_EQUAL_FLOAT(500.0F, f.grams());
+  TEST_ASSERT_FALSE(f.calibrate(10.0F));
+}
+
+// ---- model ----
+
+void test_parse_tag_and_plan() {
+  TagView t;
+  TEST_ASSERT_TRUE(parseTag(R"({"format":"openprinttag","uid":"E004010812345678","match":"link",
+    "spool":{"id":7,"uuid":"u","material":"PLA Galaxy Black","brand":"Prusament","color":"#3D3E3DFF",
+    "remaining_g":819.4,"empty_g":193,"tagged":true,"tool":{"printer":"mk1","tool":"slot-2"}},
+    "material":{"name":"PLA Galaxy Black","brand":"Prusament"}})",
+                            t));
+  TEST_ASSERT_TRUE(t.spool.has_value());
+  TEST_ASSERT_EQUAL(7, t.spool->id);
+  TEST_ASSERT_EQUAL_STRING("slot-2", t.spool->tool.c_str());
+  TEST_ASSERT_EQUAL_FLOAT(819.4F, t.spool->remainingG);
+
+  Plan p;
+  TEST_ASSERT_TRUE(parsePlan(R"({"token":"pl_1","image":"4UAoAQAAAAA=","block_size":4,"changed":[0,1]})", p));
+  TEST_ASSERT_EQUAL(8, static_cast<int>(p.image.size()));
+  TEST_ASSERT_EQUAL(2, static_cast<int>(p.changed.size()));
+
+  Problem pr = parseProblem(409, R"({"code":"station/TAG_VERIFY_FAILED","title":"x","params":{"block":25}})");
+  TEST_ASSERT_EQUAL_STRING("station/TAG_VERIFY_FAILED", pr.code.c_str());
+  TEST_ASSERT_EQUAL(25, pr.block);
+  TEST_ASSERT_EQUAL_STRING("http/502", parseProblem(502, "<html>").code.c_str());
+}
+
+void test_bodies() {
+  TEST_ASSERT_EQUAL_STRING(R"({"station":"st_1","gross_g":12.5,"stable":true,"tag":null,"screen":"home"})",
+                           stateBody("st_1", 12.5F, true, "", "home", 0).c_str());
+  TEST_ASSERT_EQUAL_STRING("PLA%20Galaxy%2BBlack", urlEncode("PLA Galaxy+Black").c_str());
+
+  std::optional<Selection> sel;
+  std::optional<Prefs> prefs;
+  TEST_ASSERT_TRUE(parseState(R"({"selection":null,"prefs":{"lang":"fr","lang_rev":"ab12","skin":"voron_red","skin_rev":""}})",
+                              sel, prefs));
+  TEST_ASSERT_FALSE(sel.has_value());
+  TEST_ASSERT_TRUE(prefs.has_value());
+  TEST_ASSERT_EQUAL_STRING("ab12", prefs->langRev.c_str());
+  TEST_ASSERT_EQUAL_STRING("voron_red", prefs->skin.c_str());
+
+  Assets a;
+  TEST_ASSERT_TRUE(parseAssets(R"({"languages":[{"code":"en","name":"English"}],"skins":[{"id":"mint","name":"Mint"}]})", a));
+  TEST_ASSERT_EQUAL_STRING("Mint", a.skins[0].name.c_str());
+  TEST_ASSERT_EQUAL_STRING(R"({"station":"st_1","lang":"fr"})", prefsBody("st_1", "fr", "").c_str());
+}
+
+// ---- flow ----
+
+struct FakeBackend : Backend {
+  std::map<std::int64_t, SpoolView> spoolsById;
+  bool emptyKnown = true;
+  bool offline = false;
+  std::optional<Selection> selection;
+  std::optional<Prefs> prefs;
+  Prefs held{"de", "", "prusa_pro", ""};
+  std::map<std::string, std::string> files;  // "lang/fr" -> file
+  std::vector<std::string> calls;
+  std::vector<std::uint8_t> confirmed;
+  int states = 0;
+
+  Problem net() { return Problem{"net", "", 0, -1}; }
+
+  Result<Hello> hello(const std::string& lang, const std::string& skin, bool changed) override {
+    calls.push_back("hello");
+    if (offline) return Result<Hello>::fail(net());
+    if (changed) {
+      held.lang = lang;
+      held.langRev = files.count("lang/" + lang) ? "r1" : "";
+      held.skin = skin;
+    }
+    return Result<Hello>::ok(Hello{"Scale", held, {{"Prusament", 193}}});
+  }
+  Result<StateAnswer> state(float, bool, const std::string&, const std::string&, std::int64_t) override {
+    ++states;
+    if (offline) return Result<StateAnswer>::fail(net());
+    StateAnswer a{selection, prefs};
+    selection.reset();
+    return Result<StateAnswer>::ok(a);
+  }
+  Result<Assets> assets() override {
+    if (offline) return Result<Assets>::fail(net());
+    return Result<Assets>::ok(Assets{{{"en", "English"}, {"de", "Deutsch"}, {"fr", "Français"}},
+                                     {{"prusa_pro", "Prusa Pro"}, {"ocean", "Ocean"}}});
+  }
+  Result<Prefs> setPrefs(const std::string& lang, const std::string& skin) override {
+    calls.push_back("prefs:" + lang + ":" + skin);
+    if (offline) return Result<Prefs>::fail(net());
+    if (!lang.empty()) {
+      held.lang = lang;
+      held.langRev = files.count("lang/" + lang) ? "r1" : "";
+    }
+    if (!skin.empty()) {
+      held.skin = skin;
+      held.skinRev = files.count("skin/" + skin) ? "s1" : "";
+    }
+    return Result<Prefs>::ok(held);
+  }
+  Result<std::string> languageFile(const std::string& code) override {
+    calls.push_back("file:lang/" + code);
+    if (!files.count("lang/" + code)) return Result<std::string>::fail(Problem{"http/404", "", 404, -1});
+    return Result<std::string>::ok(files["lang/" + code]);
+  }
+  Result<std::string> skinFile(const std::string& id) override {
+    calls.push_back("file:skin/" + id);
+    if (!files.count("skin/" + id)) return Result<std::string>::fail(Problem{"http/404", "", 404, -1});
+    return Result<std::string>::ok(files["skin/" + id]);
+  }
+  Result<TagView> readTag(const std::string& uid, const std::vector<std::uint8_t>&) override {
+    calls.push_back("read");
+    TagView t;
+    t.uid = uid;
+    if (uid == "E0040108AAAAAAAA") {
+      t.format = "openprinttag";
+      t.match = "link";
+      t.spool = spoolsById[7];
+    } else {
+      t.format = "blank";
+      t.match = "none";
+    }
+    return Result<TagView>::ok(t);
+  }
+  Result<Page> materials(const std::string& q, int offset, bool) override {
+    calls.push_back("materials:" + q + ":" + std::to_string(offset));
+    Page p;
+    p.materials.push_back({"m1", "PLA Galaxy Black", "Prusament", "PLA", "#3D3E3DFF", 1});
+    p.next = offset == 0 ? 20 : -1;
+    return Result<Page>::ok(p);
+  }
+  Result<Page> spools(const std::string&, int) override {
+    Page p;
+    p.spools.push_back(spoolsById[7]);
+    return Result<Page>::ok(p);
+  }
+  Result<SpoolView> spool(std::int64_t id) override {
+    if (!spoolsById.count(id)) return Result<SpoolView>::fail(Problem{"station/UNKNOWN_SPOOL", "", 404, -1});
+    return Result<SpoolView>::ok(spoolsById[id]);
+  }
+  Result<std::vector<PrinterRow>> printers() override {
+    return Result<std::vector<PrinterRow>>::ok({PrinterRow{"mk1", "Mark I", "idle", {{"slot-1", "Slot 1", "slot", 0, ""}}}});
+  }
+  Result<SpoolView> weigh(std::int64_t id, float gross, float empty) override {
+    calls.push_back("weigh");
+    auto& s = spoolsById[id];
+    if (empty <= 0 && !emptyKnown) return Result<SpoolView>::fail(Problem{"station/EMPTY_WEIGHT_UNKNOWN", "", 409, -1});
+    if (empty > 0) s.emptyG = empty;
+    s.remainingG = gross - s.emptyG;
+    return Result<SpoolView>::ok(s);
+  }
+  Result<SpoolView> createSpool(const std::string& material, float gross, float empty) override {
+    SpoolView s;
+    s.id = 100;
+    s.materialUuid = material;
+    s.emptyG = empty;
+    s.remainingG = gross - empty;
+    spoolsById[100] = s;
+    return Result<SpoolView>::ok(s);
+  }
+  Result<SpoolView> assign(std::int64_t id, const std::string& p, const std::string& t) override {
+    spoolsById[id].toolPrinter = p;
+    spoolsById[id].tool = t;
+    return Result<SpoolView>::ok(spoolsById[id]);
+  }
+  Result<SpoolView> unassign(std::int64_t id, const std::string&, const std::string&) override {
+    spoolsById[id].toolPrinter.clear();
+    spoolsById[id].tool.clear();
+    return Result<SpoolView>::ok(spoolsById[id]);
+  }
+  Result<Plan> plan(const std::string&, std::int64_t, const std::vector<std::uint8_t>& mem) override {
+    Plan p;
+    p.token = "pl_1";
+    p.image = mem;
+    p.image[0] = 0xE1;
+    p.image[5] = 0x42;
+    p.changed = {0, 1};
+    return Result<Plan>::ok(p);
+  }
+  Result<TagView> confirm(const std::string& uid, const std::string& token,
+                          const std::vector<std::uint8_t>& mem) override {
+    calls.push_back("confirm:" + token);
+    confirmed = mem;
+    TagView t;
+    t.uid = uid;
+    t.format = "openprinttag";
+    t.match = "link";
+    t.spool = spoolsById[7];
+    t.spool->tagged = true;
+    return Result<TagView>::ok(t);
+  }
+};
+
+struct FakeTag : TagIo {
+  std::vector<std::uint8_t> mem = std::vector<std::uint8_t>(16, 0);
+  int failWrites = 0;
+  int writes = 0;
+  bool writeBlock(int block, const std::uint8_t* data, int len) override {
+    ++writes;
+    if (failWrites > 0) {
+      --failWrites;
+      return false;
+    }
+    for (int i = 0; i < len; ++i) mem[static_cast<std::size_t>(block * len + i)] = data[i];
+    return true;
+  }
+  bool readMemory(std::vector<std::uint8_t>& out) override {
+    out = mem;
+    return true;
+  }
+};
+
+struct MemCache : AssetCache {
+  std::map<std::string, std::pair<std::string, std::string>> files;
+  bool load(const std::string& kind, const std::string& id, std::string& rev, std::string& data) override {
+    auto it = files.find(kind + "/" + id);
+    if (it == files.end()) return false;
+    rev = it->second.first;
+    data = it->second.second;
+    return true;
+  }
+  bool save(const std::string& kind, const std::string& id, const std::string& rev, const std::string& data) override {
+    files[kind + "/" + id] = {rev, data};
+    return true;
+  }
+  void remove(const std::string& kind, const std::string& id) override { files.erase(kind + "/" + id); }
+};
+
+MemCache noCache;
+
+FakeBackend makeBackend() {
+  FakeBackend b;
+  SpoolView s;
+  s.id = 7;
+  s.material = "PLA Galaxy Black";
+  s.brand = "Prusament";
+  s.emptyG = 193;
+  s.remainingG = 1000;
+  b.spoolsById[7] = s;
+  return b;
+}
+
+void test_known_tag_opens_its_spool_and_books() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  TEST_ASSERT_TRUE(f.connect());
+  TEST_ASSERT_EQUAL_STRING("de", f.view().texts->code().c_str());
+
+  f.tagArrived("E0040108AAAAAAAA", tag.mem);
+  TEST_ASSERT_EQUAL(Screen::spool, f.view().screen);
+  TEST_ASSERT_EQUAL(7, f.view().spool->id);
+
+  f.book();  // not steady yet
+  TEST_ASSERT_EQUAL(T::err_weight_unstable, f.view().message.key);
+
+  f.tick(1000, 1012.4F, true);
+  f.book();
+  TEST_ASSERT_FLOAT_WITHIN(0.01F, 819.4F, f.view().bookedG);
+  TEST_ASSERT_EQUAL(T::spool_booked, f.view().message.key);
+}
+
+void test_unknown_empty_weight_is_asked_once() {
+  FakeBackend b = makeBackend();
+  b.emptyKnown = false;
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.tagArrived("E0040108AAAAAAAA", tag.mem);
+  f.tick(1000, 700.0F, true);
+  f.book();
+  TEST_ASSERT_EQUAL(Screen::empty_weight, f.view().screen);
+  f.pickEmptyWeight(230.0F);
+  TEST_ASSERT_EQUAL(Screen::spool, f.view().screen);
+  TEST_ASSERT_FLOAT_WITHIN(0.01F, 470.0F, f.view().bookedG);
+}
+
+void test_choose_spool_then_write_a_blank_tag() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  tag.failWrites = 2;  // the first block needs three tries
+  Flow f(b, tag, noCache);
+
+  f.tagArrived("E004010812345678", tag.mem);
+  TEST_ASSERT_EQUAL_STRING("blank", f.view().tagFormat.c_str());
+  TEST_ASSERT_FALSE(f.view().spool.has_value());
+
+  f.chooseSpool();
+  TEST_ASSERT_EQUAL(Screen::materials, f.view().screen);
+  TEST_ASSERT_EQUAL(20, f.view().materialsNext);
+  f.moreMaterials();
+  TEST_ASSERT_EQUAL(2, static_cast<int>(f.view().materials.size()));
+  f.pickMaterial(0);
+  TEST_ASSERT_EQUAL(Screen::spools, f.view().screen);
+  f.pickSpool(0);
+  TEST_ASSERT_EQUAL(Screen::spool, f.view().screen);
+
+  f.writeTag();
+  TEST_ASSERT_EQUAL(Screen::spool, f.view().screen);
+  TEST_ASSERT_EQUAL(T::write_done, f.view().message.key);
+  TEST_ASSERT_EQUAL(0xE1, tag.mem[0]);
+  TEST_ASSERT_EQUAL(0x42, tag.mem[5]);
+  TEST_ASSERT_EQUAL(4, tag.writes);
+  TEST_ASSERT_TRUE(b.confirmed == tag.mem);
+  TEST_ASSERT_TRUE(f.view().spool->tagged);
+}
+
+void test_write_gives_up_after_three_tries() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  tag.failWrites = 3;
+  Flow f(b, tag, noCache);
+  f.tagArrived("E004010812345678", tag.mem);
+  f.chooseSpool();
+  f.pickMaterial(0);
+  f.pickSpool(0);
+  f.writeTag();
+  TEST_ASSERT_EQUAL(T::err_nfc_write, f.view().message.key);
+  TEST_ASSERT_TRUE(f.view().message.error);
+  TEST_ASSERT_TRUE(b.confirmed.empty());
+}
+
+void test_new_spool_from_the_scale() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.chooseSpool();
+  f.pickMaterial(0);
+  f.addSpoolFromScale();
+  TEST_ASSERT_EQUAL(T::err_weight_unstable, f.view().message.key);
+  f.tick(1000, 1180.0F, true);
+  f.addSpoolFromScale();
+  TEST_ASSERT_EQUAL(Screen::empty_weight, f.view().screen);
+  f.pickEmptyWeight(193.0F);
+  TEST_ASSERT_EQUAL(100, f.view().spool->id);
+  TEST_ASSERT_FLOAT_WITHIN(0.01F, 987.0F, f.view().spool->remainingG);
+}
+
+void test_slot_and_take_out() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.tagArrived("E0040108AAAAAAAA", tag.mem);
+  f.chooseSlot();
+  TEST_ASSERT_EQUAL(Screen::slots, f.view().screen);
+  f.pickSlot(0, 0);
+  TEST_ASSERT_EQUAL_STRING("slot-1", f.view().spool->tool.c_str());
+  f.takeOut();
+  TEST_ASSERT_TRUE(f.view().spool->tool.empty());
+}
+
+void test_state_posts_and_page_selection() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.tick(0, 0.0F, false);
+  TEST_ASSERT_EQUAL(1, b.states);
+  f.tick(500, 0.0F, false);  // nothing moved: wait 10 s
+  f.tick(5000, 0.0F, false);
+  TEST_ASSERT_EQUAL(1, b.states);
+  f.tick(5200, 250.0F, false);  // moved: posted at once
+  TEST_ASSERT_EQUAL(2, b.states);
+  f.tick(5700, 260.0F, false);  // moved again, but within a second of the last post
+  TEST_ASSERT_EQUAL(2, b.states);
+  f.tick(6300, 260.0F, false);
+  TEST_ASSERT_EQUAL(3, b.states);
+
+  b.selection = Selection{"spool", 7, ""};
+  f.tick(17000, 250.0F, false);
+  TEST_ASSERT_EQUAL(Screen::spool, f.view().screen);
+  TEST_ASSERT_EQUAL(7, f.view().spool->id);
+
+  b.offline = true;
+  f.tick(28000, 250.0F, false);
+  TEST_ASSERT_FALSE(f.view().online);
+}
+
+void test_back_and_home() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.chooseSpool();
+  f.pickMaterial(0);
+  f.back();
+  TEST_ASSERT_EQUAL(Screen::materials, f.view().screen);
+  f.back();
+  TEST_ASSERT_EQUAL(Screen::home, f.view().screen);
+  f.tagArrived("E0040108AAAAAAAA", tag.mem);
+  f.home();
+  TEST_ASSERT_FALSE(f.view().spool.has_value());
+  f.tagLeft();
+  TEST_ASSERT_FALSE(f.view().tagPresent);
+}
+
+const char* kFrench = R"({"format":"pss-lang/1","code":"fr","name":"Français","texts":{"home_title":"Balance"}})";
+const char* kOcean = R"({"format":"pss-skin/1","id":"ocean","name":"Ocean","colors":{"accent":"#1E88E5"}})";
+
+void test_language_and_skin_from_the_server() {
+  FakeBackend b = makeBackend();
+  b.files["lang/fr"] = kFrench;
+  b.files["skin/ocean"] = kOcean;
+  FakeTag tag;
+  MemCache cache;
+  Flow f(b, tag, cache);
+  std::vector<std::string> kept;
+  f.onPrefs = [&](const std::string& l, const std::string& s, bool pending) {
+    kept.push_back(l + "/" + s + (pending ? "/pending" : ""));
+  };
+
+  TEST_ASSERT_TRUE(f.connect());
+  f.openLook();
+  TEST_ASSERT_EQUAL(Screen::look, f.view().screen);
+  TEST_ASSERT_FALSE(f.view().lookOffline);
+  TEST_ASSERT_EQUAL(3, static_cast<int>(f.view().languages.size()));
+
+  f.chooseLanguage(2);  // fr: loaded once, kept in the cache
+  TEST_ASSERT_EQUAL_STRING("Balance", f.view().texts->tr(T::home_title));
+  TEST_ASSERT_EQUAL(1, static_cast<int>(cache.files.count("lang/fr")));
+  f.chooseSkin(1);
+  TEST_ASSERT_EQUAL_HEX32(0x1E88E5, f.view().skin.accent);
+  TEST_ASSERT_EQUAL_STRING("fr/ocean", kept.back().c_str());
+
+  // The page changes the skin: the state answer brings it.
+  b.prefs = Prefs{"fr", "r1", "voron_red", ""};
+  f.tick(0, 0.0F, false);
+  TEST_ASSERT_EQUAL_STRING("voron_red", f.view().skin.id.c_str());
+
+  // After a restart the cache serves French without the network.
+  FakeBackend off = makeBackend();
+  off.offline = true;
+  Flow g(off, tag, cache);
+  g.boot("fr", "ocean", false);
+  TEST_ASSERT_EQUAL_STRING("Balance", g.view().texts->tr(T::home_title));
+  TEST_ASSERT_EQUAL_HEX32(0x1E88E5, g.view().skin.accent);
+
+  int files = 0;
+  for (const auto& c : b.calls) files += c.rfind("file:", 0) == 0 ? 1 : 0;
+  TEST_ASSERT_EQUAL(2, files);
+}
+
+void test_choice_offline_wins_on_the_next_hello() {
+  FakeBackend b = makeBackend();
+  b.offline = true;
+  FakeTag tag;
+  MemCache cache;
+  Flow f(b, tag, cache);
+  bool pending = false;
+  f.onPrefs = [&](const std::string&, const std::string&, bool p) { pending = p; };
+
+  f.openLook();
+  TEST_ASSERT_TRUE(f.view().lookOffline);
+  TEST_ASSERT_EQUAL(2, static_cast<int>(f.view().languages.size()));  // built in only
+  f.chooseLanguage(0);  // en
+  TEST_ASSERT_TRUE(pending);
+  TEST_ASSERT_EQUAL_STRING("en", f.view().texts->code().c_str());
+
+  b.offline = false;
+  TEST_ASSERT_TRUE(f.connect());
+  TEST_ASSERT_EQUAL_STRING("en", b.held.lang.c_str());  // the server took the station's choice
+  TEST_ASSERT_EQUAL_STRING("en", f.view().texts->code().c_str());
+  TEST_ASSERT_FALSE(pending);
+}
+
+int main(int, char**) {
+  UNITY_BEGIN();
+  RUN_TEST(test_base64_round_trip);
+  RUN_TEST(test_uid_and_station_id);
+  RUN_TEST(test_format_grams);
+  RUN_TEST(test_every_text_in_both_languages);
+  RUN_TEST(test_language_file);
+  RUN_TEST(test_skins);
+  RUN_TEST(test_weight_filter_tare_calibrate_steady);
+  RUN_TEST(test_parse_tag_and_plan);
+  RUN_TEST(test_bodies);
+  RUN_TEST(test_known_tag_opens_its_spool_and_books);
+  RUN_TEST(test_unknown_empty_weight_is_asked_once);
+  RUN_TEST(test_choose_spool_then_write_a_blank_tag);
+  RUN_TEST(test_write_gives_up_after_three_tries);
+  RUN_TEST(test_new_spool_from_the_scale);
+  RUN_TEST(test_slot_and_take_out);
+  RUN_TEST(test_state_posts_and_page_selection);
+  RUN_TEST(test_back_and_home);
+  RUN_TEST(test_language_and_skin_from_the_server);
+  RUN_TEST(test_choice_offline_wins_on_the_next_hello);
+  return UNITY_END();
+}

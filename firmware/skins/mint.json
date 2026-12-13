@@ -1,0 +1,18 @@
+{
+  "format": "pss-skin/1",
+  "id": "mint",
+  "name": "Mint",
+  "colors": {
+    "accent": "#72DFBE",
+    "accent_text": "#72DFBE",
+    "on_accent": "#112C25",
+    "secondary": "#242C30",
+    "on_secondary": "#E6ECEA",
+    "background": "#161B1E",
+    "bar": "#242C30",
+    "text": "#EDEEF0",
+    "muted": "#9AA6A8",
+    "error": "#E5534B",
+    "success": "#72DFBE"
+  }
+}

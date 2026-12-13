@@ -1,0 +1,50 @@
+# PCL Spool Station for Prusa Connect Local.
+#
+# A module with both halves: the Go process (main.go) serves the station's
+# device API and the page's API; the page "Spool station" shows every station
+# live and lets a person send a spool to the scale.
+#
+# Install (see README.md):
+#   prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.0 -from <release> -approve
+
+name: spool-station
+title: Spool Station
+summary: A filament scale with an NFC reader. Weighs spools, reads and writes OpenPrintTag tags and assigns spools to printer slots, using the Materials extension.
+codeowner: Gilbert-1705
+kind: sink
+version: 0.2.0
+license: MIT
+contract_major: 1
+openapi: openapi.json
+platforms:
+  - linux_amd64
+  - linux_arm64
+  - darwin_arm64
+  - darwin_amd64
+
+require:
+  # Built and tested against Prusa Connect Local 0.1.0-beta.3.
+  core: ">=0.1.0-beta.3"
+  core-routes.call: "*"
+  # Checked against the Materials API 0.3.1 (Prusa Connect Local 0.1.0-beta.3).
+  com.github.aux.prusa3d.materials: ">=0.2.0"
+
+# Spools, materials and printer tools are read and changed through Materials,
+# as the person the station's token belongs to.
+calls:
+  - com.github.aux.prusa3d.materials
+
+options:
+  - key: empty_weights
+    type: list
+    default: '[{"label":"Prusament (cardboard)","grams":193},{"label":"Plastic 1 kg","grams":250},{"label":"Cardboard 1 kg","grams":140}]'
+    summary: Empty spool weights the station offers when a spool has none, as a list of {label, grams}.
+
+ui:
+  entry: ui/index.js
+  library: ">=0.0.1 <1.0.0"
+  contributes:
+    pages:
+      - path: stations
+        title: Spool station
+        icon: spool

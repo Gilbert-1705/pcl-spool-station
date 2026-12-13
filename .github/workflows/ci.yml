@@ -1,0 +1,153 @@
+name: CI
+
+# Builds and tests both halves on every pull request and push to main: the
+# extension (Go module and the page) and the station firmware (native tests,
+# ESP32-S3 build).
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  extension:
+    name: Extension – Go vet, tests and cross-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      # actions/checkout v7.0.1
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # actions/setup-go v7.1.0
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: extension/go.mod
+          cache: false
+
+      - name: Fetch the Prusa Connect Local SDK
+        # Clones CORE_COMMIT and refuses it unless it is the commit in CORE_SHA.
+        run: make core-sdk
+
+      - name: Vet and test (with the race detector)
+        run: go vet ./... && go test -race -count=1 ./...
+
+      - name: Cross-build the platforms from module.yaml
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            GOOS="${target%/*}" GOARCH="${target#*/}" go build -trimpath -o /dev/null .
+            echo "built $target"
+          done
+
+  ui:
+    name: Extension – page (type check and build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      # actions/checkout v7.0.1
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # actions/setup-node v7.2.0
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Enable pnpm (version from extension/ui/package.json)
+        run: corepack enable
+
+      - name: Fetch and build the Prusa Connect Local libraries
+        # Same pinned checkout as the Go job, then its TypeScript client and
+        # component library, which the page builds against.
+        run: make core
+
+      - name: Type check
+        run: make check
+
+      - name: Build the page
+        run: make ui-build
+
+  firmware:
+    name: Firmware – native tests and ESP32-S3 build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # actions/checkout v7.0.1
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # actions/setup-node v7.2.0 – the fonts are converted with lv_font_conv.
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Install PlatformIO
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pio-venv"
+          "$RUNNER_TEMP/pio-venv/bin/python" -m pip install "platformio==6.1.19"
+          echo "$RUNNER_TEMP/pio-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Built-in languages and skins are generated
+        run: python3 firmware/tools/gen_assets.py --check
+
+      - name: Native tests
+        working-directory: firmware
+        run: pio test -e native
+
+      - name: Build the station firmware
+        working-directory: firmware
+        run: pio run -e station
+
+  commit-messages:
+    name: No session links in commit messages
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # actions/checkout v7.0.1
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A commit may name its co-author, but not link a private work session.
+      - name: Refuse Claude-Session trailers
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          found="$(git log --format='%h %(trailers:key=Claude-Session,valueonly,separator=%x2C)' "$BASE..$HEAD" | awk 'NF > 1')"
+          if [ -n "$found" ]; then
+            echo "::error::These commits carry a Claude-Session trailer:"
+            echo "$found"
+            exit 1
+          fi
+          echo "No session links in $(git rev-list --count "$BASE..$HEAD") commits."

@@ -1,0 +1,248 @@
+#include "app/app.hpp"
+
+#include <Arduino.h>
+#include <esp_random.h>
+#include <WiFi.h>
+#include <esp_mac.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/semphr.h>
+
+#include <cstring>
+
+#include "app/asset_store.hpp"
+#include "app/config.hpp"
+#include "core/codec.hpp"
+#include "hal/display.hpp"
+#include "hal/nfc.hpp"
+#include "hal/scale.hpp"
+#include "net/pcl_client.hpp"
+#include "net/portal.hpp"
+
+#ifndef PSS_VERSION
+#define PSS_VERSION "0.0.0-dev"
+#endif
+
+namespace pss {
+namespace {
+
+// setupPassword makes the setup network's password: 10 characters from a set
+// without look-alikes, from the hardware random number generator. It is shown
+// on the screen, so only someone at the station can join.
+std::string setupPassword() {
+  static const char kSet[] = "abcdefghjkmnpqrstuvwxyz23456789";
+  std::string out;
+  for (int i = 0; i < 10; ++i) out += kSet[esp_random() % (sizeof(kSet) - 1)];
+  return out;
+}
+
+Config config;
+Scale scale;
+NfcReader reader;
+PclClient client;
+FlashAssets assets;
+Flow* flow = nullptr;
+
+QueueHandle_t actions = nullptr;
+SemaphoreHandle_t lock = nullptr;
+View shared;
+Status status;
+std::uint32_t sharedRevision = 1;
+bool connected = false;
+
+void publish() {
+  if (flow == nullptr) return;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  shared = flow->view();
+  status.wifi = WiFi.status() == WL_CONNECTED;
+  status.scale = scale.present();
+  status.portal = portalActive();
+  status.flipped = config.flipped;
+  ++sharedRevision;
+  xSemaphoreGive(lock);
+}
+
+void restartSoon() {
+  delay(500);
+  ESP.restart();
+}
+
+void portalSaved(const Config& c) {
+  Config merged = c;
+  merged.cal = scale.calibration();
+  merged.flipped = config.flipped;
+  merged.brightness = config.brightness;
+  merged.module = config.module;
+  merged.skin = config.skin;
+  merged.prefsPending = c.lang != config.lang || config.prefsPending;
+  saveConfig(merged);
+  restartSoon();
+}
+
+void handle(const Action& a) {
+  Flow& f = *flow;
+  switch (a.act) {
+    case Act::home: f.home(); break;
+    case Act::back: f.back(); break;
+    case Act::settings: f.openSettings(); break;
+    case Act::choose_spool: f.chooseSpool(); break;
+    case Act::search: f.search(a.text); break;
+    case Act::toggle_stock: f.toggleStock(); break;
+    case Act::more_materials: f.moreMaterials(); break;
+    case Act::pick_material: f.pickMaterial(static_cast<std::size_t>(a.a)); break;
+    case Act::more_spools: f.moreSpools(); break;
+    case Act::pick_spool: f.pickSpool(static_cast<std::size_t>(a.a)); break;
+    case Act::add_spool: f.addSpoolFromScale(); break;
+    case Act::book: f.book(); break;
+    case Act::empty_weight: f.pickEmptyWeight(a.value); break;
+    case Act::write_tag:
+      reader.hold(true);
+      f.writeTag();
+      reader.hold(false);
+      break;
+    case Act::choose_slot: f.chooseSlot(); break;
+    case Act::pick_slot: f.pickSlot(static_cast<std::size_t>(a.a), static_cast<std::size_t>(a.b)); break;
+    case Act::take_out: f.takeOut(); break;
+    case Act::dismiss: f.dismissMessage(); break;
+    case Act::open_look: f.openLook(); break;
+    case Act::pick_lang: f.chooseLanguage(static_cast<std::size_t>(a.a)); break;
+    case Act::pick_skin: f.chooseSkin(static_cast<std::size_t>(a.a)); break;
+    case Act::tare:
+      scale.tare();
+      saveCalibration(scale.calibration());
+      break;
+    case Act::calibrate:
+      if (scale.calibrate(a.value)) saveCalibration(scale.calibration());
+      break;
+    case Act::flip:
+      config.flipped = !config.flipped;
+      saveConfig(config);
+      break;
+    case Act::open_portal:
+      if (!portalActive()) portalStart(config, status.apName, status.apPass, portalSaved);
+      break;
+    case Act::restart: restartSoon(); break;
+  }
+}
+
+void worker(void*) {
+  std::uint32_t lastWifiTry = 0;
+
+  for (;;) {
+    const std::uint32_t now = millis();
+
+    Action a{};
+    while (xQueueReceive(actions, &a, 0) == pdTRUE) {
+      handle(a);
+      publish();
+    }
+
+    scale.poll(now);
+
+    switch (reader.poll(now)) {
+      case NfcReader::Event::arrived: flow->tagArrived(reader.uid(), reader.memory()); break;
+      case NfcReader::Event::left: flow->tagLeft(); break;
+      case NfcReader::Event::none: break;
+    }
+
+    if (config.complete()) {
+      if (WiFi.status() == WL_CONNECTED) {
+        if (!connected) connected = flow->connect();
+        if (connected) flow->tick(now, scale.grams(), scale.steady());
+      } else {
+        connected = false;
+        flow->setOnline(false);
+        if (now - lastWifiTry > 15000) {
+          lastWifiTry = now;
+          WiFi.disconnect();
+          WiFi.begin(config.wifiSsid.c_str(), config.wifiPass.c_str());
+        }
+      }
+    }
+
+    portalLoop();
+
+    // The screen shows the weight live, so publish on every change of it too.
+    static float lastG = -1;
+    static bool lastSteady = false;
+    static std::uint32_t lastRev = 0;
+    const View& v = flow->view();
+    if (v.revision != lastRev || scale.grams() != lastG || scale.steady() != lastSteady) {
+      if (scale.grams() != lastG || scale.steady() != lastSteady) {
+        // Weight on screen even while offline (tick is not called then).
+        flow->tick(now, scale.grams(), scale.steady());
+      }
+      lastRev = v.revision;
+      lastG = scale.grams();
+      lastSteady = scale.steady();
+      publish();
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+
+}  // namespace
+
+void send(const Action& a) {
+  if (actions != nullptr) xQueueSend(actions, &a, 0);
+}
+
+bool snapshot(std::uint32_t since, View& view, Status& out) {
+  if (lock == nullptr) return false;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  const bool changed = since != sharedRevision;
+  if (changed) {
+    view = shared;
+    view.revision = sharedRevision;
+    out = status;
+  }
+  xSemaphoreGive(lock);
+  return changed;
+}
+
+void appStart() {
+  config = loadConfig();
+
+  std::uint8_t mac[6] = {};
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+  status.stationId = stationId(mac);
+  status.apName = "PCL-Spool-" + status.stationId.substr(status.stationId.size() - 4);
+  status.apPass = setupPassword();
+  status.server = config.server;
+  status.version = PSS_VERSION;
+
+  lock = xSemaphoreCreateMutex();
+  actions = xQueueCreate(16, sizeof(Action));
+
+  displayBegin(config.flipped, config.brightness);
+
+  status.scale = scale.begin(config.cal);
+  status.nfc = reader.begin();
+
+  client.configure(config.server, config.token, config.module, status.stationId, PSS_VERSION);
+  assets.begin();
+  flow = new Flow(client, reader, assets);
+  flow->onPrefs = [](const std::string& lang, const std::string& skin, bool pending) {
+    if (config.lang == lang && config.skin == skin && config.prefsPending == pending) return;
+    config.lang = lang;
+    config.skin = skin;
+    config.prefsPending = pending;
+    saveConfig(config);
+  };
+  flow->boot(config.lang, config.skin, config.prefsPending);
+  flow->onChange = publish;
+
+  if (config.complete()) {
+    WiFi.mode(WIFI_STA);
+    WiFi.setHostname(status.apName.c_str());
+    WiFi.begin(config.wifiSsid.c_str(), config.wifiPass.c_str());
+  } else {
+    portalStart(config, status.apName, status.apPass, portalSaved);
+  }
+
+  publish();
+  xTaskCreatePinnedToCore(worker, "pss-worker", 12288, nullptr, 3, nullptr, 0);
+}
+
+}  // namespace pss

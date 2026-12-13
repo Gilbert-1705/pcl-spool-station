@@ -1,0 +1,18 @@
+{
+  "format": "pss-skin/1",
+  "id": "prusa_pro",
+  "name": "Prusa Pro",
+  "colors": {
+    "accent": "#00A072",
+    "accent_text": "#00A072",
+    "on_accent": "#EDEEF0",
+    "secondary": "#114934",
+    "on_secondary": "#AAF2D1",
+    "background": "#121614",
+    "bar": "#1E2321",
+    "text": "#EDEEF0",
+    "muted": "#9AA3A0",
+    "error": "#E5534B",
+    "success": "#71C7A2"
+  }
+}

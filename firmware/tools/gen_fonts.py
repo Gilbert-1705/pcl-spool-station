@@ -1,0 +1,76 @@
+# PlatformIO pre-script: generates the LVGL fonts the screens use, with the
+# letters of Latin-1 and Latin Extended-A, enough for German, French, Spanish,
+# Polish, Czech, Turkish and the like, and Cyrillic for Russian, Ukrainian and
+# Bulgarian (LVGL's built-in fonts stop at ASCII).
+#
+# Sources: Montserrat Medium and Font Awesome 5 as LVGL ships them in
+# scripts/built_in_font of lvgl v8.3.11 (both SIL Open Font License 1.1).
+# Needs node/npx; the fonts are generated once into src/ui/fonts/.
+import os
+import subprocess
+import urllib.request
+
+Import("env")  # noqa: F821  (provided by PlatformIO)
+
+LVGL = "https://raw.githubusercontent.com/lvgl/lvgl/v8.3.11/scripts/built_in_font/"
+CONV = "lv_font_conv@1.5.2"
+ROOT = env.subst("$PROJECT_DIR")  # noqa: F821
+OUT = os.path.join(ROOT, "src", "ui", "fonts")
+CACHE = os.path.join(ROOT, ".pio", "font-sources")
+
+TEXT = "0x20-0x7E,0xA0-0x17F,0x400-0x45F,0x2013,0x2014,0x2018-0x201A,0x201C-0x201E,0x2022,0x2026,0x20AC"
+# LV_SYMBOL_* the screens use: ok, close, home, settings, left, right, up,
+# down, refresh, wifi, warning, edit, plus, minus, keyboard, backspace, save,
+# list, upload, download, trash.
+SYMBOLS = ("61441,61448,61451,61452,61453,61457,61459,61461,61465,61468,61473,61478,61479,61480,"
+           "61502,61507,61512,61515,61516,61517,61521,61522,61523,61524,61543,61544,61550,61552,"
+           "61553,61556,61559,61560,61561,61563,61587,61589,61636,61637,61639,61641,61664,61671,"
+           "61674,61683,61724,61732,61787,61931,62016,62017,62018,62019,62020,62087,62099,62212,"
+           "62189,62810,63426,63650")
+
+FONTS = [
+    ("pss_font_16", 16, True),
+    ("pss_font_20", 20, True),
+    ("pss_font_28", 28, True),
+    ("pss_font_56", 56, False),  # the weight: digits, comma, point, minus, g
+]
+
+
+def fetch(name):
+    os.makedirs(CACHE, exist_ok=True)
+    path = os.path.join(CACHE, name)
+    if not os.path.exists(path):
+        print("pss fonts: downloading", name)
+        urllib.request.urlretrieve(LVGL + name, path)
+    return path
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    # Fonts made with other ranges or symbols are made again.
+    stamp = os.path.join(OUT, ".ranges")
+    wanted = TEXT + "|" + SYMBOLS + "|" + CONV
+    if not os.path.exists(stamp) or open(stamp).read() != wanted:
+        for name, _, _ in FONTS:
+            path = os.path.join(OUT, name + ".c")
+            if os.path.exists(path):
+                os.remove(path)
+    missing = [f for f in FONTS if not os.path.exists(os.path.join(OUT, f[0] + ".c"))]
+    if not missing:
+        return
+    text = fetch("Montserrat-Medium.ttf")
+    icons = fetch("FontAwesome5-Solid+Brands+Regular.woff")
+    for name, size, full in missing:
+        cmd = ["npx", "-y", CONV, "--no-compress", "--no-prefilter", "--bpp", "4", "--size", str(size),
+               "--font", text, "-r", TEXT if full else "0x20,0x2C-0x39,0x67"]
+        if full:
+            cmd += ["--font", icons, "-r", SYMBOLS]
+        cmd += ["--format", "lvgl", "--lv-include", "lvgl.h", "--force-fast-kern-format",
+                "-o", os.path.join(OUT, name + ".c")]
+        print("pss fonts:", name)
+        subprocess.check_call(cmd)
+    with open(stamp, "w") as f:
+        f.write(wanted)
+
+
+main()
