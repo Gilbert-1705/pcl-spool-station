@@ -1,9 +1,12 @@
 #include "app/asset_store.hpp"
 
 #include <LittleFS.h>
+#include <sys/stat.h>
 
 namespace pss {
 namespace {
+
+constexpr const char* kMount = "/assets";
 
 // Files are at most this big; the extension refuses larger ones as well.
 constexpr std::size_t kMaxFile = 64 * 1024;
@@ -22,9 +25,10 @@ std::string pathOf(const std::string& kind, const std::string& id, const char* e
 }
 
 bool readFile(const std::string& path, std::string& out) {
-  // A file that is not there yet is normal (first start); open() would log
-  // it as an error.
-  if (!LittleFS.exists(path.c_str())) return false;
+  // A file that is not there yet is normal (first start). LittleFS.exists()
+  // and open() both log that as an error, stat() on the mount point does not.
+  struct stat st {};
+  if (::stat((std::string(kMount) + path).c_str(), &st) != 0) return false;
   File f = LittleFS.open(path.c_str(), "r");
   if (!f) return false;
   const std::size_t size = f.size();
@@ -49,7 +53,7 @@ bool writeFile(const std::string& path, const std::string& data) {
 }  // namespace
 
 bool FlashAssets::begin() {
-  mounted_ = LittleFS.begin(true, "/assets", 4, "spiffs");
+  mounted_ = LittleFS.begin(true, kMount, 4, "spiffs");
   if (mounted_) {
     if (!LittleFS.exists("/lang")) LittleFS.mkdir("/lang");
     if (!LittleFS.exists("/skin")) LittleFS.mkdir("/skin");

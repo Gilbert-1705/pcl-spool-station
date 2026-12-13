@@ -147,6 +147,26 @@ void test_weight_filter_tare_calibrate_steady() {
   TEST_ASSERT_FALSE(f.calibrate(10.0F));
 }
 
+void test_weight_filter_holds_the_shown_gram() {
+  WeightFilter f(Calibration{0, 100.0F});
+  std::uint32_t t = 0;
+  // Around zero, noise of up to 0.6 g reads as 0.
+  for (int i = 0; i < 20; ++i) {
+    f.add(i % 2 ? 60 : -30, t += 100);
+    TEST_ASSERT_EQUAL_FLOAT(0.0F, f.grams());
+  }
+  // 250.4 g shows 250; noise of a few tenths around it does not move it.
+  for (int i = 0; i < 9; ++i) f.add(25040, t += 100);
+  TEST_ASSERT_EQUAL_FLOAT(250.0F, f.grams());
+  for (int i = 0; i < 20; ++i) {
+    f.add(i % 2 ? 25060 : 24990, t += 100);  // 249.9 ... 250.6 g
+    TEST_ASSERT_EQUAL_FLOAT(250.0F, f.grams());
+  }
+  // A real change moves it.
+  for (int i = 0; i < 9; ++i) f.add(25200, t += 100);
+  TEST_ASSERT_EQUAL_FLOAT(252.0F, f.grams());
+}
+
 // ---- model ----
 
 void test_parse_tag_and_plan() {
@@ -798,6 +818,7 @@ int main(int, char**) {
   RUN_TEST(test_language_file);
   RUN_TEST(test_skins);
   RUN_TEST(test_weight_filter_tare_calibrate_steady);
+  RUN_TEST(test_weight_filter_holds_the_shown_gram);
   RUN_TEST(test_parse_tag_and_plan);
   RUN_TEST(test_bodies);
   RUN_TEST(test_known_tag_opens_its_spool_and_books);

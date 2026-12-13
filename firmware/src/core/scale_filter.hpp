@@ -50,6 +50,8 @@ class WeightFilter {
 
     const float g = toGrams(medianRaw());
     grams_ = g;
+    if (!hasValue_ || std::fabs(g - shown_) > kHoldG) shown_ = std::round(g);
+    if (std::fabs(g) < kZeroG) shown_ = 0.0F;
     hasValue_ = true;
 
     if (std::isnan(steadyAnchor_) || std::fabs(g - steadyAnchor_) > kSteadyBandG) {
@@ -62,12 +64,17 @@ class WeightFilter {
 
   [[nodiscard]] bool hasValue() const { return hasValue_; }
 
-  // grams is the filtered weight, rounded to 0.1 g; tiny values read as 0.
-  [[nodiscard]] float grams() const {
-    if (!hasValue_) return 0.0F;
-    const float r = std::round(grams_ * 10.0F) / 10.0F;
-    return std::fabs(r) < 0.3F ? 0.0F : r;
-  }
+  // grams is the weight to show and book, in whole grams. It moves only
+  // when the filtered weight leaves the shown gram by more than kHoldG, so
+  // noise of a few tenths does not make the display flicker, and anything
+  // under kZeroG reads as 0. Filament is weighed to the gram anyway.
+  static constexpr float kHoldG = 0.7F;
+  static constexpr float kZeroG = 1.0F;
+
+  [[nodiscard]] float grams() const { return hasValue_ ? shown_ : 0.0F; }
+
+  // rawGrams is the filtered weight before holding and rounding.
+  [[nodiscard]] float rawGrams() const { return hasValue_ ? grams_ : 0.0F; }
 
   [[nodiscard]] bool steady() const {
     return hasValue_ && count_ >= kWindow / 2 && (now_ - steadySince_) >= kSteadyForMs;
@@ -109,6 +116,7 @@ class WeightFilter {
   std::size_t count_ = 0;
   std::size_t next_ = 0;
   float grams_ = 0.0F;
+  float shown_ = 0.0F;
   bool hasValue_ = false;
   float steadyAnchor_ = NAN;
   std::uint32_t steadySince_ = 0;

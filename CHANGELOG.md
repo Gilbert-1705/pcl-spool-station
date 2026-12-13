@@ -22,6 +22,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Station: without a scale the home screen says "Scale not found – check its cable" instead of showing 0 g. At start the serial console names whether the NAU7802 and the NFC reader answered and which I2C addresses answer on both buses.
 - Station: the NFC reader starts. The ST25R3916 driver needed an interrupt line even on I2C and refused to start without one; the M5Stack Unit NFC has none. `tools/fetch_nfc.py` now applies a small patch to the pinned driver that polls the interrupt registers instead.
 - Station: a NAU7802 that the Adafruit library refuses at start (it insists on 0xF in the low nibble of the revision register) is started step by step instead; the log names the register values and the step that fails.
+- Station: the weight is shown and booked in whole grams and only moves when the filtered weight leaves the shown gram by more than 0.7 g; under 1 g it reads 0. Noise of a few tenths no longer makes the display flicker.
 - Station: no error lines on the serial console for language and skin files that are not cached yet.
 - Station: the scale is no longer taken for missing when its internal or offset calibration fails on a first try; both are tried three times and a failure is logged. The settling wait has a time limit.
 - Station: "Prusa Connect not reachable" says where it failed (DNS and host name, address and port, TLS error) and logs it with the free memory on the serial console.
