@@ -44,6 +44,7 @@ FONTS = [
     ("pss_font_20", 20, True),
     ("pss_font_28", 28, True),
     ("pss_font_56", 56, False),  # the weight: digits, comma, point, minus, g
+    ("pss_font_40", 40, "0x20,0x41-0x5A,0x61-0x7A"),  # the name on the boot screen: ASCII letters
 ]
 
 
@@ -75,7 +76,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     # Fonts made with other ranges or symbols are made again.
     stamp = os.path.join(OUT, ".ranges")
-    wanted = TEXT + "|" + SYMBOLS + "|" + CONV
+    wanted = TEXT + "|" + SYMBOLS + "|" + CONV + "|" + ",".join(f[0] for f in FONTS)
     if not os.path.exists(stamp) or open(stamp).read() != wanted:
         for name, _, _ in FONTS:
             path = os.path.join(OUT, name + ".c")
@@ -87,9 +88,10 @@ def main():
     text = fetch("Montserrat-Medium.ttf")
     icons = fetch("FontAwesome5-Solid+Brands+Regular.woff")
     for name, size, full in missing:
+        ranges = full if isinstance(full, str) else (TEXT if full else "0x20,0x2C-0x39,0x67")
         cmd = ["npx", "-y", CONV, "--no-compress", "--no-prefilter", "--bpp", "4", "--size", str(size),
-               "--font", text, "-r", TEXT if full else "0x20,0x2C-0x39,0x67"]
-        if full:
+               "--font", text, "-r", ranges]
+        if full is True:
             cmd += ["--font", icons, "-r", SYMBOLS]
         cmd += ["--format", "lvgl", "--lv-include", "lvgl.h", "--force-fast-kern-format",
                 "-o", os.path.join(OUT, name + ".c")]

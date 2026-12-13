@@ -17,6 +17,7 @@
 
 #include "app/app.hpp"
 #include "hal/board.hpp"
+#include "ui/boot.hpp"
 #include "ui/ui.hpp"
 
 namespace {
@@ -24,6 +25,7 @@ std::uint32_t clockMs = 0;
 }
 
 extern "C" std::uint32_t millis(void) { return clockMs; }
+extern "C" void delay(std::uint32_t ms) { clockMs += ms; }
 
 namespace pss {
 namespace {
@@ -220,9 +222,30 @@ int main(int argc, char** argv) {
   drv.flush_cb = flush;
   drv.draw_buf = &buf;
   lv_disp_drv_register(&drv);
-  uiBegin();
 
   int failed = 0;
+  // The boot screen: part way and full, then on to the scenes.
+  bootBegin();
+  bootProgress(50);
+  lv_obj_invalidate(lv_scr_act());
+  lv_timer_handler();
+  if (!writePng(dir + "/boot-50.png")) ++failed;
+  uiBegin();
+  base(simView, simStatus);
+  ++revision;
+  for (int i = 0; i < 400 && bootRunning(); ++i) {
+    clockMs += 10;
+    uiLoop();
+    if (i == 60) {
+      lv_obj_invalidate(lv_scr_act());
+      lv_timer_handler();
+      if (!writePng(dir + "/boot-100.png")) ++failed;
+    }
+  }
+  if (bootRunning()) {
+    std::fprintf(stderr, "the boot screen did not end\n");
+    ++failed;
+  }
   for (const char* lang : {"en", "de"}) {
     for (const Scene& scene : scenes()) {
       base(simView, simStatus);

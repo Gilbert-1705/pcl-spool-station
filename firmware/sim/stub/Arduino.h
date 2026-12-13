@@ -9,6 +9,8 @@ extern "C" {
 
 // millis is the simulator's clock; main.cpp advances it.
 uint32_t millis(void);
+// delay advances that clock.
+void delay(uint32_t ms);
 
 #ifdef __cplusplus
 }

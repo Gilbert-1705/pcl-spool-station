@@ -22,6 +22,7 @@
 #include "hal/scale.hpp"
 #include "net/pcl_client.hpp"
 #include "net/portal.hpp"
+#include "ui/boot.hpp"
 
 #ifndef PSS_VERSION
 #define PSS_VERSION "0.0.0-dev"
@@ -161,9 +162,15 @@ void handle(const Action& a) {
     case Act::tare:
       scale.tare();
       saveCalibration(scale.calibration());
+      f.say(T::settings_tared, "", false);
       break;
     case Act::calibrate:
-      if (scale.calibrate(a.value)) saveCalibration(scale.calibration());
+      if (scale.calibrate(a.value)) {
+        saveCalibration(scale.calibration());
+        f.say(T::settings_calibrated, formatGrams(a.value), false);
+      } else {
+        f.say(T::settings_calibrate_refused, "", true);
+      }
       break;
     case Act::flip:
       config.flipped = !config.flipped;
@@ -283,9 +290,13 @@ void appStart() {
   actions = xQueueCreate(16, sizeof(Action));
 
   displayBegin(config.flipped, config.brightness);
+  bootBegin();
+  bootProgress(15);
 
   status.scale = scale.begin(config.cal);
+  bootProgress(35);
   status.nfc = reader.begin();
+  bootProgress(50);
   // What answers on the two buses tells a missing part from wrong wiring:
   // the NAU7802 answers at 0x2A, the NFC reader at 0x50.
   Serial.printf("[scale] NAU7802 %s\n", status.scale ? "ready" : "not found");
@@ -296,6 +307,7 @@ void appStart() {
   client.configure(config.server, config.token, config.module, status.stationId, PSS_VERSION, config.tls);
   client.setPairing(config.stationKey, status.pairCode);
   assets.begin();
+  bootProgress(65);
   flow = new Flow(client, reader, assets);
   flow->onPrefs = [](const std::string& lang, const std::string& skin, bool pending) {
     if (config.lang == lang && config.skin == skin && config.prefsPending == pending) return;
@@ -329,6 +341,7 @@ void appStart() {
   }
 
   publish();
+  bootProgress(75);
   xTaskCreatePinnedToCore(worker, "pss-worker", 12288, nullptr, 3, nullptr, 0);
 }
 

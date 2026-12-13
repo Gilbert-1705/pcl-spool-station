@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- Station: a boot screen with the project's picture, a spool on a scale and the name. The scale's display counts from 0 to 100 g as the start goes on (display, scale, NFC, files, Wi-Fi, server) and the spool fills with it, so a start that hangs shows where.
+- Station: tare and calibration say whether they worked ("Calibrated: the scale now reads 500 g", or why not).
 - Screen simulator (`firmware/sim`, `make`): draws the station's screens on a PC with the firmware's UI code, LVGL settings and fonts and writes them as PNG files, in English and German. `tools/gen_fonts.py` also runs on its own for it.
 
 ### Security

@@ -14,6 +14,7 @@
 #include "core/codec.hpp"
 #include "hal/board.hpp"
 #include "hal/display.hpp"
+#include "ui/boot.hpp"
 #include "ui/fonts/pss_fonts.h"
 
 namespace pss {
@@ -90,9 +91,11 @@ void applySkin(const Skin& skin) {
     lv_style_init(&screen);
     made = true;
   }
-  // Setting a theme strips the screen of its styles, local ones included:
+  // Applying a theme strips the screen of its styles, local ones included:
   // the column layout that puts the bar above the content went with them, and
-  // the content slid up over the bar. Put both back after every theme.
+  // the content slid up over the bar. Apply it to our screen ourselves (LVGL
+  // does it only for a lone empty screen) and put both back after it.
+  lv_theme_apply(root);
   lv_obj_remove_style(root, &screen, 0);
   lv_obj_add_style(root, &screen, 0);
   layoutRoot();
@@ -571,7 +574,9 @@ void redraw() {
 }  // namespace
 
 void uiBegin() {
-  root = lv_scr_act();
+  // While the boot screen is on show, the screens are drawn on a screen of
+  // their own that is loaded when the boot screen is done.
+  root = bootRunning() ? lv_obj_create(nullptr) : lv_scr_act();
   layoutRoot();
   applySkin(view.skin);
 }
@@ -587,6 +592,10 @@ void uiLoop() {
       lv_label_set_text(weightLabel, (formatGrams(view.grossG) + " g").c_str());
       if (steadyLabel != nullptr) lv_label_set_text(steadyLabel, view.stable ? LV_SYMBOL_OK : "");
     }
+  }
+  if (bootRunning() && bootTick(status.wifi, status.portal, view.online, millis())) {
+    lv_scr_load(root);
+    bootEnd();
   }
   lv_timer_handler();
 }

@@ -15,7 +15,7 @@ node with npx (for the fonts, as in the firmware build). LVGL v8.3.11 and
 ArduinoJson v7.4.3 are fetched into `firmware/.sim/` and checked against their
 commits.
 
-The scenes are in `main.cpp`: setup, pairing, home, home without scale, home without server,
+The scenes are in `main.cpp`: the boot screen (`boot-50`, `boot-100`), setup, pairing, home, home without scale, home without server,
 a chosen spool, the spool list, empty weights, settings, settings with the
 keyboard, language and look. All data in them is made up; addresses come from
 the documentation range `192.0.2.0/24`.

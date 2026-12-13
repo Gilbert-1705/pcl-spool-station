@@ -196,6 +196,11 @@ class Flow {
   void pickSlot(std::size_t printer, std::size_t tool);
   void takeOut();
   void dismissMessage();
+  // say shows a message from outside the flow (the settings: tare, calibration).
+  void say(T key, const std::string& detail, bool error) {
+    view_.message = Message{key, detail, error};
+    changed();
+  }
 
  private:
   enum class Waiting : std::uint8_t { nothing, book, create };

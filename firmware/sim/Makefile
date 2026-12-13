@@ -23,8 +23,8 @@ AJ_COMMIT   := 77771d3c07668e01d8f52acb03910c1110bb373f
 JOBS    ?= 2
 CFLAGS  := -O1 -DLV_CONF_INCLUDE_SIMPLE -I$(FW)/include -Istub
 CXXFLAGS:= -std=gnu++17 -O1 -Wall -DLV_CONF_INCLUDE_SIMPLE -I$(FW)/include -Istub -I$(FW)/src -I$(LVGL) -I$(AJ)/src
-FONTS   := $(addprefix $(FW)/src/ui/fonts/pss_font_,16.c 20.c 28.c 56.c)
-SRCS    := main.cpp $(FW)/src/ui/ui.cpp $(wildcard $(FW)/src/core/*.cpp)
+FONTS   := $(addprefix $(FW)/src/ui/fonts/pss_font_,16.c 20.c 28.c 40.c 56.c)
+SRCS    := main.cpp $(FW)/src/ui/ui.cpp $(FW)/src/ui/boot.cpp $(wildcard $(FW)/src/core/*.cpp)
 
 .PHONY: all clean
 all: $(DEPS)/sim
