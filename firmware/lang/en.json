@@ -10,6 +10,7 @@
     "home_tag_reading": "Reading tag...",
     "home_offline": "Prusa Connect not reachable",
     "home_no_wifi": "No Wi-Fi",
+    "home_no_scale": "Scale not found – check its cable",
     "spool_remaining": "%s g left",
     "spool_on_scale": "%s g on the scale",
     "spool_book": "Save weight",

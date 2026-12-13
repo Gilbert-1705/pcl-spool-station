@@ -28,6 +28,7 @@ lv_obj_t* root = nullptr;
 lv_obj_t* weightLabel = nullptr;
 lv_obj_t* steadyLabel = nullptr;
 lv_obj_t* keyboard = nullptr;
+lv_obj_t* content = nullptr;  // the scrolling area below the bar
 
 // Callback payloads for the widgets of the screen on show; cleared on redraw.
 struct Tap {
@@ -184,11 +185,22 @@ void showKeyboard(lv_event_t* e) {
   lv_keyboard_set_textarea(keyboard, ta);
   lv_keyboard_set_mode(keyboard, static_cast<lv_keyboard_mode_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(e))));
   lv_obj_clear_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
+  // The content ends where the keyboard starts, and the field scrolls into
+  // what is left, so it stays visible while typing.
+  if (content != nullptr) {
+    lv_obj_update_layout(keyboard);
+    lv_obj_set_height(content, board::height - 44 - lv_obj_get_height(keyboard));
+    lv_obj_update_layout(content);
+    lv_obj_scroll_to_view_recursive(ta, LV_ANIM_OFF);
+  }
 }
 
 void hideKeyboard(lv_event_t* e) {
   const lv_event_code_t code = lv_event_get_code(e);
-  if (code == LV_EVENT_READY || code == LV_EVENT_CANCEL) lv_obj_add_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
+  if (code == LV_EVENT_READY || code == LV_EVENT_CANCEL) {
+    lv_obj_add_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
+    if (content != nullptr) lv_obj_set_height(content, board::height - 44);
+  }
 }
 
 lv_obj_t* textField(lv_obj_t* parent, const std::string& value, const char* placeholder, bool numeric) {
@@ -268,7 +280,9 @@ void weightBlock(lv_obj_t* content) {
 void drawHome(lv_obj_t* c) {
   weightBlock(c);
   std::string line;
-  if (!status.wifi) {
+  if (!status.scale) {
+    line = t(T::home_no_scale);
+  } else if (!status.wifi) {
     line = t(T::home_no_wifi);
   } else if (!view.online) {
     line = t(T::home_offline);
@@ -525,6 +539,7 @@ void redraw() {
 
   lv_obj_t* c = nullptr;
   body(c);
+  content = c;
   messageLine(c);
 
   if (setup) {

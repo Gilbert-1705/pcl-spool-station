@@ -10,6 +10,7 @@
     "home_tag_reading": "Lese Tag...",
     "home_offline": "Prusa Connect nicht erreichbar",
     "home_no_wifi": "Kein WLAN",
+    "home_no_scale": "Waage nicht gefunden – Kabel prüfen",
     "spool_remaining": "noch %s g",
     "spool_on_scale": "%s g auf der Waage",
     "spool_book": "Gewicht speichern",

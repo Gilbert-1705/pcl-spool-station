@@ -3,16 +3,20 @@
 #include <Arduino.h>
 #include <esp_random.h>
 #include <WiFi.h>
+#include <Wire.h>
 #include <esp_mac.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/semphr.h>
 
+#include <cstdio>
 #include <cstring>
+#include <string>
 
 #include "app/asset_store.hpp"
 #include "app/config.hpp"
 #include "core/codec.hpp"
+#include "hal/board.hpp"
 #include "hal/display.hpp"
 #include "hal/nfc.hpp"
 #include "hal/scale.hpp"
@@ -24,6 +28,23 @@
 #endif
 
 namespace pss {
+
+namespace {
+// logBus writes the addresses that answer on an I2C bus to the serial console.
+void logBus(TwoWire& bus, const char* name, int sda, int scl) {
+  std::string found;
+  for (std::uint8_t a = 1; a < 127; ++a) {
+    bus.beginTransmission(a);
+    if (bus.endTransmission() == 0) {
+      char hex[8];
+      std::snprintf(hex, sizeof hex, " 0x%02X", a);
+      found += hex;
+    }
+  }
+  Serial.printf("[i2c] %s (SDA %d, SCL %d):%s\n", name, sda, scl, found.empty() ? " nothing answers" : found.c_str());
+}
+}  // namespace
+
 namespace {
 
 // setupPassword makes the setup network's password: 10 characters from a set
@@ -265,6 +286,12 @@ void appStart() {
 
   status.scale = scale.begin(config.cal);
   status.nfc = reader.begin();
+  // What answers on the two buses tells a missing part from wrong wiring:
+  // the NAU7802 answers at 0x2A, the NFC reader at 0x50.
+  Serial.printf("[scale] NAU7802 %s\n", status.scale ? "ready" : "not found");
+  Serial.printf("[nfc] ST25R3916 %s\n", status.nfc ? "ready" : "not found");
+  logBus(Wire, "Wire", board::scale_sda, board::scale_scl);
+  logBus(Wire1, "Wire1", board::nfc_sda, board::nfc_scl);
 
   client.configure(config.server, config.token, config.module, status.stationId, PSS_VERSION, config.tls);
   client.setPairing(config.stationKey, status.pairCode);

@@ -178,6 +178,7 @@ const std::vector<Scene>& scenes() {
          s.pairCode = "123456";
        }},
       {"home", [](View&, Status&) {}},
+      {"home-no-scale", [](View&, Status& s) { s.scale = false; }},
       {"home-offline",
        [](View& v, Status&) {
          v.online = false;
