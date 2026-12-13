@@ -65,6 +65,7 @@
     "about_prusa": "Thanks to Josef Prusa and Prusa Research for building in the open: Prusa Connect Local and OpenPrintTag make a station like this possible.",
     "about_independent": "An independent project under the MIT licence, not made or endorsed by Prusa Research.",
     "settings_rotate": "Turn screen",
+    "settings_auto_book": "Save weight by itself",
     "settings_network": "Network and server",
     "settings_restart": "Restart",
     "settings_station": "Station",

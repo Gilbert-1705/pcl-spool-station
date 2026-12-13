@@ -35,6 +35,7 @@ enum class Act : std::uint8_t {
   tare,
   calibrate,
   flip,
+  toggle_auto_book,
   open_portal,
   restart,
   reset_pairing,
@@ -55,6 +56,7 @@ struct Status {
   bool nfc = false;
   bool portal = false;
   bool flipped = false;
+  bool autoBook = false;
   std::uint8_t brightness = 200;  // of the backlight, as set
   std::string stationId;
   std::string server;

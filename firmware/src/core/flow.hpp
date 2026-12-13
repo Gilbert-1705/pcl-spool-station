@@ -196,6 +196,16 @@ class Flow {
   void pickSlot(std::size_t printer, std::size_t tool);
   void takeOut();
   void dismissMessage();
+  // setAutoBook: book a spool's weight by itself once it lies still on the
+  // scale (an option of the station, off by default).
+  void setAutoBook(bool on) { autoBook_ = on; }
+
+  // A spool counts as on the scale from kOnScaleG, as taken off under
+  // kOffScaleG; taking it off goes back to the start. Auto-booking books
+  // again only when the weight moved by kAutoBookStepG.
+  static constexpr float kOnScaleG = 50.0F;
+  static constexpr float kOffScaleG = 20.0F;
+  static constexpr float kAutoBookStepG = 2.0F;
   // say shows a message from outside the flow (the settings: tare, calibration).
   void say(T key, const std::string& detail, bool error) {
     view_.message = Message{key, detail, error};
@@ -204,6 +214,14 @@ class Flow {
 
  private:
   enum class Waiting : std::uint8_t { nothing, book, create };
+
+  // onScale handles a spool put on and taken off the scale (tick).
+  void onScale(float grossG, bool stable);
+
+  bool autoBook_ = false;
+  bool spoolOnScale_ = false;
+  std::int64_t autoBookedSpool_ = 0;
+  float autoBookedG_ = 0;
 
   void changed() {
     ++view_.revision;

@@ -63,6 +63,7 @@ PSS_TEXT(about_76cb, "Inspired by OpenTag Station by 76cb, whose hardware design
 PSS_TEXT(about_prusa, "Thanks to Josef Prusa and Prusa Research for building in the open: Prusa Connect Local and OpenPrintTag make a station like this possible.", "Danke an Josef Prusa und Prusa Research f\303\274r die offene Entwicklung: Prusa Connect Local und OpenPrintTag machen eine Station wie diese erst m\303\266glich.")
 PSS_TEXT(about_independent, "An independent project under the MIT licence, not made or endorsed by Prusa Research.", "Ein unabh\303\244ngiges Projekt unter MIT-Lizenz, nicht von Prusa Research erstellt oder unterst\303\274tzt.")
 PSS_TEXT(settings_rotate, "Turn screen", "Bildschirm drehen")
+PSS_TEXT(settings_auto_book, "Save weight by itself", "Gewicht automatisch speichern")
 PSS_TEXT(settings_network, "Network and server", "Netzwerk und Server")
 PSS_TEXT(settings_restart, "Restart", "Neu starten")
 PSS_TEXT(settings_station, "Station", "Waage")

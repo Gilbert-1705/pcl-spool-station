@@ -88,6 +88,7 @@ void publish() {
   status.scale = scale.present();
   status.portal = portalActive();
   status.flipped = config.flipped;
+  status.autoBook = config.autoBook;
   status.tlsSeen = client.seenFingerprint();
   ++sharedRevision;
   xSemaphoreGive(lock);
@@ -121,6 +122,7 @@ void portalSaved(const Config& c) {
   Config merged = c;
   merged.cal = scale.calibration();
   merged.flipped = config.flipped;
+  merged.autoBook = config.autoBook;
   merged.brightness = config.brightness;
   merged.module = config.module;
   merged.skin = config.skin;
@@ -171,6 +173,11 @@ void handle(const Action& a) {
       } else {
         f.say(T::settings_calibrate_refused, "", true);
       }
+      break;
+    case Act::toggle_auto_book:
+      config.autoBook = !config.autoBook;
+      saveConfig(config);
+      f.setAutoBook(config.autoBook);
       break;
     case Act::flip:
       config.flipped = !config.flipped;
@@ -310,6 +317,7 @@ void appStart() {
   assets.begin();
   bootProgress(65);
   flow = new Flow(client, reader, assets);
+  flow->setAutoBook(config.autoBook);
   flow->onPrefs = [](const std::string& lang, const std::string& skin, bool pending) {
     if (config.lang == lang && config.skin == skin && config.prefsPending == pending) return;
     config.lang = lang;

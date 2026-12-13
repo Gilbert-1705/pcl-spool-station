@@ -65,6 +65,7 @@
     "about_prusa": "Danke an Josef Prusa und Prusa Research für die offene Entwicklung: Prusa Connect Local und OpenPrintTag machen eine Station wie diese erst möglich.",
     "about_independent": "Ein unabhängiges Projekt unter MIT-Lizenz, nicht von Prusa Research erstellt oder unterstützt.",
     "settings_rotate": "Bildschirm drehen",
+    "settings_auto_book": "Gewicht automatisch speichern",
     "settings_network": "Netzwerk und Server",
     "settings_restart": "Neu starten",
     "settings_station": "Waage",

@@ -292,12 +292,35 @@ void Flow::dismissMessage() {
   changed();
 }
 
+void Flow::onScale(float grossG, bool stable) {
+  if (view_.screen != Screen::spool || !view_.spool) {
+    spoolOnScale_ = false;
+    return;
+  }
+  if (grossG >= kOnScaleG && stable) {
+    spoolOnScale_ = true;
+    const bool again = autoBookedSpool_ != view_.spool->id || std::fabs(grossG - autoBookedG_) >= kAutoBookStepG;
+    if (autoBook_ && !view_.busy && again) {
+      autoBookedSpool_ = view_.spool->id;
+      autoBookedG_ = grossG;
+      book();
+    }
+  } else if (spoolOnScale_ && grossG < kOffScaleG) {
+    // The spool was taken off: back to the start for the next one.
+    spoolOnScale_ = false;
+    autoBookedSpool_ = 0;
+    home();
+  }
+}
+
 void Flow::tick(std::uint32_t nowMs, float grossG, bool stable) {
   if (std::fabs(grossG - view_.grossG) >= 0.1F || stable != view_.stable) {
     view_.grossG = grossG;
     view_.stable = stable;
     changed();
   }
+
+  onScale(grossG, stable);
 
   const bool moved = !posted_ || std::fabs(grossG - postedG_) >= 0.5F || stable != postedStable_ ||
                      view_.tagUid != postedTag_ || view_.screen != postedScreen_;

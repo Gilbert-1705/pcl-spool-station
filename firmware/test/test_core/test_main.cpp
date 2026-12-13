@@ -1,3 +1,4 @@
+#include <algorithm>
 // Native tests of the station's logic: no hardware, no network.
 #include <unity.h>
 
@@ -433,6 +434,41 @@ void test_known_tag_opens_its_spool_and_books() {
   TEST_ASSERT_EQUAL(T::spool_booked, f.view().message.key);
 }
 
+void test_auto_book_books_once_and_taking_off_goes_home() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.setAutoBook(true);
+  f.tagArrived("E0040108AAAAAAAA", tag.mem);
+  TEST_ASSERT_EQUAL(Screen::spool, f.view().screen);
+
+  auto weighs = [&] { return std::count(b.calls.begin(), b.calls.end(), std::string("weigh")); };
+  f.tick(1000, 1012.0F, false);  // not still yet: nothing booked
+  TEST_ASSERT_EQUAL(0, weighs());
+  f.tick(2000, 1012.0F, true);
+  TEST_ASSERT_EQUAL(1, weighs());
+  TEST_ASSERT_EQUAL(T::spool_booked, f.view().message.key);
+  f.tick(3000, 1013.0F, true);  // a gram of noise: not again
+  TEST_ASSERT_EQUAL(1, weighs());
+  f.tick(4000, 1005.0F, true);  // it moved: again
+  TEST_ASSERT_EQUAL(2, weighs());
+
+  f.tick(5000, 3.0F, false);  // taken off
+  TEST_ASSERT_EQUAL(Screen::home, f.view().screen);
+  TEST_ASSERT_FALSE(f.view().spool.has_value());
+}
+
+void test_without_auto_book_nothing_is_booked_but_taking_off_goes_home() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.tagArrived("E0040108AAAAAAAA", tag.mem);
+  f.tick(1000, 900.0F, true);
+  TEST_ASSERT_EQUAL(0, std::count(b.calls.begin(), b.calls.end(), std::string("weigh")));
+  f.tick(2000, 0.0F, true);
+  TEST_ASSERT_EQUAL(Screen::home, f.view().screen);
+}
+
 void test_unknown_empty_weight_is_asked_once() {
   FakeBackend b = makeBackend();
   b.emptyKnown = false;
@@ -822,6 +858,8 @@ int main(int, char**) {
   RUN_TEST(test_parse_tag_and_plan);
   RUN_TEST(test_bodies);
   RUN_TEST(test_known_tag_opens_its_spool_and_books);
+  RUN_TEST(test_auto_book_books_once_and_taking_off_goes_home);
+  RUN_TEST(test_without_auto_book_nothing_is_booked_but_taking_off_goes_home);
   RUN_TEST(test_unknown_empty_weight_is_asked_once);
   RUN_TEST(test_choose_spool_then_write_a_blank_tag);
   RUN_TEST(test_write_gives_up_after_three_tries);

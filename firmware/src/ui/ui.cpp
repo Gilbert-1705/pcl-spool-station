@@ -504,6 +504,8 @@ void drawSettings(lv_obj_t* c) {
   button(r, (std::string(LV_SYMBOL_EYE_OPEN " ") + t(T::settings_look)).c_str(), Act::open_look);
   button(r, t(T::settings_tare), Act::tare);
   button(r, t(T::settings_rotate), Act::flip);
+  button(r, (std::string(status.autoBook ? LV_SYMBOL_OK " " : LV_SYMBOL_CLOSE " ") + t(T::settings_auto_book)).c_str(),
+         Act::toggle_auto_book);
 
   label(c, t(T::settings_calibrate_hint), &pss_font_16, kMuted);
   lv_obj_t* r2 = row(c);
@@ -606,7 +608,7 @@ std::string signature() {
                   std::to_string(view.inStock) + std::to_string(view.materials.size()) +
                   std::to_string(view.spools.size()) + std::to_string(view.printers.size()) + "|" +
                   std::to_string(static_cast<int>(view.pairing)) + status.pairCode + status.tlsSeen +
-                  (showDetails ? "|d" : "") + (showAbout ? "|a" : "");
+                  (showDetails ? "|d" : "") + (showAbout ? "|a" : "") + (status.autoBook ? "|b" : "");
   if (view.spool) {
     s += "|" + std::to_string(view.spool->id) + formatGrams(view.spool->remainingG) + view.spool->tool +
          std::to_string(view.spool->tagged);
