@@ -248,7 +248,31 @@ struct Scene {
   bool keyboard = false;
   const char* tap = nullptr;    // tap the button whose text ends so ("a|b": either), after drawing
   const char* untap = nullptr;  // and this one after the picture, to leave the screen as it was
+  std::function<void()> act;    // anything else to do before the picture
 };
+
+lv_obj_t* findClickableLabel(lv_obj_t* o) {
+  if (lv_obj_check_type(o, &lv_label_class) && lv_obj_has_flag(o, LV_OBJ_FLAG_CLICKABLE)) return o;
+  for (std::uint32_t i = 0; i < lv_obj_get_child_cnt(o); ++i) {
+    if (lv_obj_t* l = findClickableLabel(lv_obj_get_child(o, i))) return l;
+  }
+  return nullptr;
+}
+
+// sevenTaps taps the station's line in the settings seven times and lets the
+// boot animation run out, as a person finding the thank-you would.
+void sevenTaps() {
+  lv_obj_t* line = findClickableLabel(lv_scr_act());
+  if (line == nullptr) return;
+  for (int i = 0; i < 7; ++i) {
+    clockMs += 200;
+    lv_event_send(line, LV_EVENT_CLICKED, nullptr);
+  }
+  for (int i = 0; i < 600 && bootRunning(); ++i) {
+    clockMs += 10;
+    uiLoop();
+  }
+}
 
 lv_obj_t* findButton(lv_obj_t* o, const char* tail);
 
@@ -338,7 +362,7 @@ const std::vector<Scene>& scenes() {
       {"settings", [](View& v, Status&) { v.screen = Screen::settings; }},
       {"settings-keyboard", [](View& v, Status&) { v.screen = Screen::settings; }, true},
       {"look", [](View& v, Status&) { v.screen = Screen::look; }},
-      {"about", [](View& v, Status&) { v.screen = Screen::settings; }, false, "About|Info"},
+      {"about", [](View& v, Status&) { v.screen = Screen::settings; }, false, nullptr, nullptr, sevenTaps},
       {"spool-details", [](View& v, Status&) {
          v.screen = Screen::spool;
          v.spool = spool(67, 640);
@@ -410,6 +434,10 @@ int main(int argc, char** argv) {
       settle();
       if (scene.tap != nullptr) {
         tapButton(scene.tap);
+        settle();
+      }
+      if (scene.act) {
+        scene.act();
         settle();
       }
       if (scene.keyboard) {

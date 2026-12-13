@@ -158,17 +158,13 @@ lv_obj_t* localButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb) {
   return btn;
 }
 
-// The About page under Settings, drawn by the screen alone. Seven taps on
-// the version play the boot animation, as Android hides its own surprise.
+// A hidden thank-you, as Android hides its own surprise: seven quick taps on
+// the station's line in the settings play the boot animation, then show the
+// About page. It is drawn by the screen alone.
 bool showAbout = false;
+bool aboutAfterBoot = false;
 int versionTaps = 0;
 std::uint32_t lastVersionTap = 0;
-
-void openAbout(lv_event_t*) {
-  showAbout = true;
-  versionTaps = 0;
-  drawnSignature.clear();
-}
 
 void closeAbout(lv_event_t*) {
   showAbout = false;
@@ -181,7 +177,8 @@ void tapVersion(lv_event_t*) {
   lastVersionTap = now;
   if (versionTaps >= 7) {
     versionTaps = 0;
-    bootBegin();  // uiLoop takes it from here and comes back
+    aboutAfterBoot = true;
+    bootBegin();  // uiLoop runs it and then shows the About page
   }
 }
 
@@ -493,8 +490,11 @@ void drawWriting(lv_obj_t* c) {
 }
 
 void drawSettings(lv_obj_t* c) {
-  label(c, std::string(t(T::settings_station)) + ": " + status.stationId + "  (" + status.version + ")",
-        &pss_font_16, kMuted);
+  lv_obj_t* station =
+      label(c, std::string(t(T::settings_station)) + ": " + status.stationId + "  (" + status.version + ")",
+            &pss_font_16, kMuted);
+  lv_obj_add_flag(station, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(station, tapVersion, LV_EVENT_CLICKED, nullptr);
   label(c, std::string(t(T::settings_server)) + ": " + (status.server.empty() ? "-" : status.server), &pss_font_16,
         kMuted);
   if (!status.tlsSeen.empty()) label(c, fmt(T::settings_cert, status.tlsSeen), &pss_font_16, kMuted);
@@ -513,7 +513,6 @@ void drawSettings(lv_obj_t* c) {
   lv_obj_t* r3 = row(c);
   button(r3, (std::string(LV_SYMBOL_WIFI " ") + t(T::settings_network)).c_str(), Act::open_portal);
   button(r3, (std::string(LV_SYMBOL_REFRESH " ") + t(T::settings_restart)).c_str(), Act::restart);
-  localButton(r3, (std::string(LV_SYMBOL_LIST " ") + t(T::settings_about)).c_str(), openAbout);
   if (status.portal) {
     label(c, fmt(T::setup_portal, status.apName), &pss_font_16, kAccentText);
     label(c, fmt(T::setup_portal_pass, status.apPass), &pss_font_16, kAccentText);
@@ -522,9 +521,7 @@ void drawSettings(lv_obj_t* c) {
 
 void drawAbout(lv_obj_t* c) {
   label(c, "PCL Spool Station", &pss_font_28);
-  lv_obj_t* version = label(c, fmt(T::about_version, status.version), &pss_font_20, kMuted);
-  lv_obj_add_flag(version, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(version, tapVersion, LV_EVENT_CLICKED, nullptr);
+  label(c, fmt(T::about_version, status.version), &pss_font_20, kMuted);
   label(c, t(T::about_76cb), &pss_font_20);
   label(c, t(T::about_prusa), &pss_font_20);
   label(c, t(T::about_independent), &pss_font_16, kMuted);
@@ -746,6 +743,11 @@ void uiLoop() {
   if (bootRunning() && bootTick(status.wifi, status.portal, view.online, millis())) {
     lv_scr_load(root);
     bootEnd();
+    if (aboutAfterBoot) {
+      aboutAfterBoot = false;
+      showAbout = true;
+      drawnSignature.clear();
+    }
   }
   if (!bootRunning()) saver(millis());
   lv_timer_handler();

@@ -22,7 +22,6 @@ Status: **early development (0.2.0, not released)**. Built against Prusa Connect
 | ![Home](docs/screens/en/home.png) | ![A spool](docs/screens/en/spool.png) |
 | ![Spools of a material](docs/screens/en/spools.png) | ![Settings](docs/screens/en/settings.png) |
 | ![Setup](docs/screens/en/setup.png) | ![Pairing](docs/screens/en/pairing.png) |
-| ![About](docs/screens/en/about.png) | |
 
 Drawn by the screen simulator from the firmware's own code (`cd firmware/sim && make docs`), with made-up data. The boot screen counts to 100 g as the start goes on; after five minutes without use the station shows the same picture as a screen saver.
 
