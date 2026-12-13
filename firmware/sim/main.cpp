@@ -1,0 +1,248 @@
+// Screen simulator: runs the station's UI code (src/ui/ui.cpp) with the
+// firmware's LVGL settings and fonts against a frame buffer, sets the View
+// and Status of a number of scenes and writes each screen as a PNG file.
+// All data shown is made up; addresses are from the documentation range
+// 192.0.2.0/24.
+//
+//   sim <dir>    write <dir>/<lang>-<scene>.png for en and de
+
+#include <lvgl.h>
+#include <zlib.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "app/app.hpp"
+#include "hal/board.hpp"
+#include "ui/ui.hpp"
+
+namespace {
+std::uint32_t clockMs = 0;
+}
+
+extern "C" std::uint32_t millis(void) { return clockMs; }
+
+namespace pss {
+namespace {
+View simView;
+Status simStatus;
+std::uint32_t revision = 1;
+}  // namespace
+
+// What app.cpp provides on the station: here the UI only draws.
+void send(const Action&) {}
+bool snapshot(std::uint32_t since, View& view, Status& status) {
+  if (since == revision) return false;
+  view = simView;
+  view.revision = revision;
+  status = simStatus;
+  return true;
+}
+void displaySetFlipped(bool) {}
+void displaySetBrightness(std::uint8_t) {}
+}  // namespace pss
+
+namespace {
+
+using namespace pss;
+
+constexpr int W = board::width;
+constexpr int H = board::height;
+std::vector<std::uint8_t> rgb(static_cast<std::size_t>(W) * H * 3);
+
+void flush(lv_disp_drv_t* drv, const lv_area_t* a, lv_color_t* px) {
+  for (int y = a->y1; y <= a->y2; ++y) {
+    for (int x = a->x1; x <= a->x2; ++x, ++px) {
+      lv_color32_t c;
+      c.full = lv_color_to32(*px);
+      std::uint8_t* o = &rgb[(static_cast<std::size_t>(y) * W + x) * 3];
+      o[0] = c.ch.red;
+      o[1] = c.ch.green;
+      o[2] = c.ch.blue;
+    }
+  }
+  lv_disp_flush_ready(drv);
+}
+
+void put32(std::vector<std::uint8_t>& v, std::uint32_t x) {
+  for (int s = 24; s >= 0; s -= 8) v.push_back(static_cast<std::uint8_t>(x >> s));
+}
+
+void chunk(std::FILE* f, const char* type, const std::vector<std::uint8_t>& data) {
+  std::vector<std::uint8_t> head;
+  put32(head, static_cast<std::uint32_t>(data.size()));
+  head.insert(head.end(), type, type + 4);
+  uLong crc = crc32(0, reinterpret_cast<const Bytef*>(type), 4);
+  crc = crc32(crc, data.data(), static_cast<uInt>(data.size()));
+  std::vector<std::uint8_t> tail;
+  put32(tail, static_cast<std::uint32_t>(crc));
+  std::fwrite(head.data(), 1, head.size(), f);
+  std::fwrite(data.data(), 1, data.size(), f);
+  std::fwrite(tail.data(), 1, tail.size(), f);
+}
+
+bool writePng(const std::string& path) {
+  std::vector<std::uint8_t> raw;
+  raw.reserve(static_cast<std::size_t>(H) * (W * 3 + 1));
+  for (int y = 0; y < H; ++y) {
+    raw.push_back(0);  // filter: none
+    raw.insert(raw.end(), rgb.begin() + static_cast<long>(y) * W * 3, rgb.begin() + static_cast<long>(y + 1) * W * 3);
+  }
+  uLongf size = compressBound(static_cast<uLong>(raw.size()));
+  std::vector<std::uint8_t> z(size);
+  if (compress2(z.data(), &size, raw.data(), static_cast<uLong>(raw.size()), 6) != Z_OK) return false;
+  z.resize(size);
+
+  std::FILE* f = std::fopen(path.c_str(), "wb");
+  if (f == nullptr) return false;
+  static const std::uint8_t sig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+  std::fwrite(sig, 1, sizeof sig, f);
+  std::vector<std::uint8_t> ihdr;
+  put32(ihdr, W);
+  put32(ihdr, H);
+  ihdr.insert(ihdr.end(), {8, 2, 0, 0, 0});  // 8 bit, RGB
+  chunk(f, "IHDR", ihdr);
+  chunk(f, "IDAT", z);
+  chunk(f, "IEND", {});
+  return std::fclose(f) == 0;
+}
+
+// settle lets the UI pick up the new View and LVGL draw it.
+void settle() {
+  for (int i = 0; i < 30; ++i) {
+    clockMs += 33;
+    uiLoop();
+  }
+}
+
+lv_obj_t* findTextarea(lv_obj_t* o) {
+  if (lv_obj_check_type(o, &lv_textarea_class)) return o;
+  for (std::uint32_t i = 0; i < lv_obj_get_child_cnt(o); ++i) {
+    if (lv_obj_t* t = findTextarea(lv_obj_get_child(o, i))) return t;
+  }
+  return nullptr;
+}
+
+SpoolView spool(std::int64_t id, float left) {
+  SpoolView s;
+  s.id = id;
+  s.material = "Example PETG Black";
+  s.brand = "Example";
+  s.type = "PETG";
+  s.color = "#1A1A1AFF";
+  s.remainingG = left;
+  s.fullG = 1000;
+  s.emptyG = 250;
+  s.location = "Shelf";
+  return s;
+}
+
+struct Scene {
+  const char* name;
+  std::function<void(View&, Status&)> set;
+  bool keyboard = false;
+};
+
+void base(View& v, Status& s) {
+  v = View{};
+  s = Status{};
+  s.wifi = true;
+  s.scale = true;
+  s.nfc = true;
+  s.server = "https://pcl.example.test";
+  s.stationId = "st_000000000000";
+  s.version = "0.2.0-sim";
+  s.apName = "PCL-Spool-0000";
+  s.apPass = "demo-pass";
+  v.online = true;
+  v.stationName = "Spool station";
+  v.emptyWeights = {{"Prusament (cardboard)", 193}, {"Plastic 1 kg", 250}, {"Cardboard 1 kg", 140}};
+}
+
+const std::vector<Scene>& scenes() {
+  static const std::vector<Scene> list = {
+      {"setup",
+       [](View& v, Status& s) {
+         s.wifi = false;
+         s.portal = true;
+         s.server.clear();
+         v.online = false;
+       }},
+      {"pairing",
+       [](View& v, Status& s) {
+         v.screen = Screen::pairing;
+         v.pairing = PairState::required;
+         s.pairCode = "123456";
+       }},
+      {"home", [](View&, Status&) {}},
+      {"home-offline",
+       [](View& v, Status&) {
+         v.online = false;
+         v.message = Message{T::err_network, "192.0.2.10:443, no connection", true};
+       }},
+      {"spool",
+       [](View& v, Status&) {
+         v.screen = Screen::spool;
+         v.spool = spool(67, 640);
+         v.grossG = 890;
+         v.stable = true;
+       }},
+      {"spools",
+       [](View& v, Status&) {
+         v.screen = Screen::spools;
+         for (int i = 0; i < 4; ++i) v.spools.push_back(spool(67 + i, 1000 - 120.0F * i));
+       }},
+      {"empty-weight", [](View& v, Status&) { v.screen = Screen::empty_weight; }},
+      {"settings", [](View& v, Status&) { v.screen = Screen::settings; }},
+      {"settings-keyboard", [](View& v, Status&) { v.screen = Screen::settings; }, true},
+      {"look", [](View& v, Status&) { v.screen = Screen::look; }},
+  };
+  return list;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  const std::string dir = argc > 1 ? argv[1] : ".";
+
+  lv_init();
+  static lv_disp_draw_buf_t buf;
+  static std::vector<lv_color_t> pixels(static_cast<std::size_t>(W) * H);
+  lv_disp_draw_buf_init(&buf, pixels.data(), nullptr, W * H);
+  static lv_disp_drv_t drv;
+  lv_disp_drv_init(&drv);
+  drv.hor_res = W;
+  drv.ver_res = H;
+  drv.flush_cb = flush;
+  drv.draw_buf = &buf;
+  lv_disp_drv_register(&drv);
+  uiBegin();
+
+  int failed = 0;
+  for (const char* lang : {"en", "de"}) {
+    for (const Scene& scene : scenes()) {
+      base(simView, simStatus);
+      simView.texts = Catalog::builtin(lang);
+      scene.set(simView, simStatus);
+      ++revision;
+      settle();
+      if (scene.keyboard) {
+        if (lv_obj_t* ta = findTextarea(lv_scr_act())) lv_event_send(ta, LV_EVENT_FOCUSED, nullptr);
+        settle();
+      }
+      lv_obj_invalidate(lv_scr_act());
+      settle();
+      const std::string path = dir + "/" + lang + "-" + scene.name + ".png";
+      if (writePng(path)) {
+        std::printf("%s\n", path.c_str());
+      } else {
+        std::fprintf(stderr, "cannot write %s\n", path.c_str());
+        ++failed;
+      }
+    }
+  }
+  return failed == 0 ? 0 : 1;
+}

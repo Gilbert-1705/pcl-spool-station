@@ -80,3 +80,5 @@ firmware/.pio/
 firmware/.nfc/
 firmware/src/ui/fonts/pss_font_*.c
 firmware/src/ui/fonts/.ranges
+# Firmware: Bildschirm-Simulator (geholte Quellen, Build)
+firmware/.sim/
