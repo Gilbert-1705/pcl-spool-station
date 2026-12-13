@@ -1319,7 +1319,7 @@ void saver(std::uint32_t now) {
   if (!saverOn()) {
     if (idle < kSaverAfterMs) return;
     if (keyboard != nullptr) lv_obj_add_flag(keyboard, LV_OBJ_FLAG_HIDDEN);
-    saverShow(view.grossG);
+    saverShow();
     displaySetBrightness(static_cast<std::uint8_t>(std::max(10, status.brightness / 5)));
     saverSince = now;
     dark = false;
@@ -1330,7 +1330,7 @@ void saver(std::uint32_t now) {
     displaySetBrightness(status.brightness);
     return;
   }
-  saverTick(view.grossG, now);
+  saverTick(now);
   if (!dark && now - saverSince >= kDarkAfterMs) {
     displaySetBrightness(0);
     dark = true;

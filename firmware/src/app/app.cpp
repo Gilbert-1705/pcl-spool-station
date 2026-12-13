@@ -11,7 +11,9 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <string>
 
 #include "app/asset_store.hpp"
@@ -287,6 +289,10 @@ bool snapshot(std::uint32_t since, View& view, Status& out) {
 
 void appStart() {
   config = loadConfig();
+  // Local time for the clock on the screen saver: Central European time
+  // with summer time. The clock itself comes from the server (pcl_client).
+  setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
+  tzset();
 
   std::uint8_t mac[6] = {};
   esp_read_mac(mac, ESP_MAC_WIFI_STA);

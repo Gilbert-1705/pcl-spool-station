@@ -1,6 +1,11 @@
 #include "net/pcl_client.hpp"
 
+#include "core/codec.hpp"
+
 #include <HTTPClient.h>
+#include <sys/time.h>
+
+#include <ctime>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <mbedtls/x509.h>
@@ -8,6 +13,18 @@
 namespace pss {
 
 namespace {
+
+// takeTime sets the clock from an HTTP Date when it is off by more than a
+// minute. The time is only shown (screen saver); nothing depends on it.
+void takeTime(const std::string& date) {
+  std::int64_t epoch = 0;
+  if (!parseHttpDate(date, epoch)) return;
+  const std::int64_t now = static_cast<std::int64_t>(time(nullptr));
+  if (now > epoch - 60 && now < epoch + 60) return;
+  timeval tv{};
+  tv.tv_sec = static_cast<time_t>(epoch);
+  settimeofday(&tv, nullptr);
+}
 
 // connectFailure names why a TLS connection did not come about: no TCP
 // connection, or the handshake, with mbedTLS' own text.
@@ -107,11 +124,17 @@ PclClient::Answer PclClient::request(const char* method, const std::string& path
   http.addHeader("Accept", "application/json");
   if (!sent.empty()) http.addHeader("Content-Type", "application/json");
 
+  // The server's Date header sets the station's clock (for the screen
+  // saver): no time server needed, nothing beyond the one connection.
+  static const char* kHeaders[] = {"Date"};  // collectHeaders wants no const array
+  http.collectHeaders(kHeaders, 1);
+
   const int status =
       http.sendRequest(method, reinterpret_cast<std::uint8_t*>(const_cast<char*>(sent.data())), sent.size());
   if (status > 0) {
     a.status = status;
     a.body = std::string(http.getString().c_str());
+    takeTime(std::string(http.header("Date").c_str()));
   } else {
     a.why = std::string(HTTPClient::errorToString(status).c_str());
     if (at.https) {

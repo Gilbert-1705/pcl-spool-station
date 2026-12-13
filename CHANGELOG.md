@@ -6,11 +6,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 - Station: a boot screen with the project's picture, a spool on a scale and the name. The scale's display counts from 0 to 100 g as the start goes on (display, scale, NFC, files, Wi-Fi, server) and the spool fills with it, so a start that hangs shows where.
-- Station: a screen saver. After five minutes without a touch, a weight change or a tag, the boot picture with the weight on the scale's display, dimmed and moved by a pixel or two every few seconds; 15 seconds later the backlight goes off. A touch, a weight or a tag wakes the screen; the waking touch presses nothing.
+- Station: a screen saver. After five minutes without a touch, a weight change or a tag, the boot picture with the time on the scale's display, dimmed and moved by a pixel or two every few seconds; 15 seconds later the backlight goes off. A touch, a weight or a tag wakes the screen; the waking touch presses nothing.
 - Station: an option under Settings, "Save weight by itself" (off by default): once a spool lies still on the scale its weight is saved without a tap, and again only when it moved by 2 g or more.
 - Station: taking a spool off the scale (under 20 g after at least 50 g) goes back to the start screen.
 - Station: the start screen is laid out in the middle: the weight, a line on what to do, and two buttons, "Choose spool" and "New spool". "New spool" asks for the material and goes straight on to the new spool from the scale.
 - Station: a cleaner look. A spool shows its colour and name, what is left on the left and the weight large on the right, and four equal tiles at the bottom (save weight, write tag, printer slot, details). The settings are tiles in three groups (scale, screen, station); a switch that is on has a frame and a tick. Calibration is a page of its own in two steps with the live weight between them.
+- Station: the clock on the screen saver is set from the Date header of the server's answers: no time server, nothing beyond the one connection. Shown in Central European time with summer time; "--:--" until the first answer.
 - Station: a small thank-you, hidden in the settings.
 - Station: "Details" on a spool shows manufacturer, material, colour, full and empty spool weight.
 - Station: tare and calibration say whether they worked ("Calibrated: the scale now reads 500 g", or why not).

@@ -42,6 +42,19 @@ void test_uid_and_station_id() {
   TEST_ASSERT_EQUAL_STRING("st_3f9a0c11d2e4", stationId(mac).c_str());
 }
 
+void test_http_date() {
+  std::int64_t t = 0;
+  TEST_ASSERT_TRUE(parseHttpDate("Sun, 13 Dec 2026 21:34:05 GMT", t));
+  TEST_ASSERT_EQUAL_INT64(1797197645LL, t);
+  TEST_ASSERT_TRUE(parseHttpDate("Thu, 01 Jan 1970 00:00:00 GMT", t));
+  TEST_ASSERT_EQUAL_INT64(0, t);
+  TEST_ASSERT_TRUE(parseHttpDate("Tue, 29 Feb 2028 12:00:00 GMT", t));
+  TEST_ASSERT_EQUAL_INT64(1835438400LL, t);
+  TEST_ASSERT_FALSE(parseHttpDate("Sun, 13 Dec 2026 21:34:05 CET", t));
+  TEST_ASSERT_FALSE(parseHttpDate("13 Dec 2026", t));
+  TEST_ASSERT_FALSE(parseHttpDate("Sun, 13 Foo 2026 21:34:05 GMT", t));
+}
+
 void test_format_grams() {
   TEST_ASSERT_EQUAL_STRING("819.4", formatGrams(819.43F).c_str());
   TEST_ASSERT_EQUAL_STRING("1000", formatGrams(999.98F).c_str());
@@ -872,6 +885,7 @@ int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_base64_round_trip);
   RUN_TEST(test_uid_and_station_id);
+  RUN_TEST(test_http_date);
   RUN_TEST(test_format_grams);
   RUN_TEST(test_every_text_in_both_languages);
   RUN_TEST(test_language_file);

@@ -26,4 +26,8 @@ std::string stationId(const std::uint8_t mac[6]);
 // formatGrams writes grams with at most one decimal and no trailing ".0".
 std::string formatGrams(float grams);
 
+// parseHttpDate reads an HTTP Date header ("Sun, 13 Dec 2026 21:34:05 GMT",
+// RFC 9110 IMF-fixdate) as seconds since 1970 UTC. It refuses anything else.
+bool parseHttpDate(const std::string& text, std::int64_t& epoch);
+
 }  // namespace pss

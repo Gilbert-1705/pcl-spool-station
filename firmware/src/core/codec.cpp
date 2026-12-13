@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 namespace pss {
 namespace {
@@ -100,6 +101,32 @@ std::string formatGrams(float grams) {
     std::snprintf(buf, sizeof buf, "%.1f", static_cast<double>(r));
   }
   return buf;
+}
+
+bool parseHttpDate(const std::string& text, std::int64_t& epoch) {
+  static const char* const kMonths[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  char wd[4] = {}, mon[4] = {}, zone[4] = {};
+  int day = 0, year = 0, h = 0, m = 0, s = 0;
+  if (text.size() != 29) return false;
+  if (std::sscanf(text.c_str(), "%3s, %2d %3s %4d %2d:%2d:%2d %3s", wd, &day, mon, &year, &h, &m, &s, zone) != 8) {
+    return false;
+  }
+  if (std::strcmp(zone, "GMT") != 0) return false;
+  int month = -1;
+  for (int i = 0; i < 12; ++i) {
+    if (std::strcmp(mon, kMonths[i]) == 0) month = i + 1;
+  }
+  if (month < 0 || day < 1 || day > 31 || year < 1970 || h > 23 || m > 59 || s > 60) return false;
+  // Days since 1970 from the civil date (Howard Hinnant's algorithm).
+  const int y = year - (month <= 2 ? 1 : 0);
+  const int era = y / 400;
+  const int yoe = y - era * 400;
+  const int doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+  const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  const std::int64_t days = static_cast<std::int64_t>(era) * 146097 + doe - 719468;
+  epoch = days * 86400 + h * 3600 + m * 60 + s;
+  return true;
 }
 
 }  // namespace pss

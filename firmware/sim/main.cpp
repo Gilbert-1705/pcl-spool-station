@@ -554,7 +554,7 @@ int main(int argc, char** argv) {
     }
   }
   // The screen saver, over the last scene.
-  saverShow(640);
+  saverShow();
   settle();
   lv_obj_invalidate(lv_scr_act());
   settle();

@@ -3,6 +3,8 @@
 #include <Arduino.h>
 #include <lvgl.h>
 
+#include <cstdio>
+#include <ctime>
 #include <string>
 
 #include "ui/fonts/pss_fonts.h"
@@ -218,9 +220,22 @@ void bootEnd() {
   lv_obj_del_async(old);
 }
 
-// The screen saver: the boot picture with the live weight and a full
-// spool. It moves by a pixel or two every few seconds, as OLED screens do.
-void saverShow(float grams) {
+// clockText is the local time as HH:MM, or "--:--" while the station has
+// not had the time from the server yet (it takes it from the server's
+// answers, pcl_client).
+std::string clockText() {
+  const time_t now = time(nullptr);
+  tm local{};
+  localtime_r(&now, &local);
+  if (local.tm_year + 1900 < 2024) return "--:--";
+  char buf[8];
+  std::snprintf(buf, sizeof buf, "%02d:%02d", local.tm_hour, local.tm_min);
+  return buf;
+}
+
+// The screen saver: the boot picture with the clock on the scale's display
+// and a full spool. It moves by a pixel or two every few seconds, as OLED screens do.
+void saverShow() {
   if (saver != nullptr) return;
   saver = backdrop();
   saverPicture = lv_obj_create(saver);
@@ -232,14 +247,13 @@ void saverShow(float grams) {
   saverCount = m.count;
   saverStep = 0;
   saverMoved = millis();
-  saverTick(grams, saverMoved);
+  saverTick(saverMoved);
   lv_scr_load(saver);
 }
 
-void saverTick(float grams, std::uint32_t nowMs) {
+void saverTick(std::uint32_t nowMs) {
   if (saver == nullptr) return;
-  const int g = static_cast<int>(grams + (grams < 0 ? -0.5F : 0.5F));
-  lv_label_set_text(saverCount, (std::to_string(g) + " g").c_str());
+  lv_label_set_text(saverCount, clockText().c_str());
   constexpr std::uint32_t kMoveEveryMs = 4000;
   static const int kOffsets[][2] = {{0, 0}, {2, 1}, {1, 3}, {-1, 2}, {-2, 0}, {-1, -2}, {1, -1}};
   if (nowMs - saverMoved < kMoveEveryMs) return;
