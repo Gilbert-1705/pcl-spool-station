@@ -139,6 +139,7 @@ void handle(const Action& a) {
     case Act::home: f.home(); break;
     case Act::back: f.back(); break;
     case Act::settings: f.openSettings(); break;
+    case Act::create_spool: f.createSpool(); break;
     case Act::choose_spool: f.chooseSpool(); break;
     case Act::search: f.search(a.text); break;
     case Act::toggle_stock: f.toggleStock(); break;

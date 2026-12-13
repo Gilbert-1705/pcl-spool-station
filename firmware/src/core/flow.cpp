@@ -421,6 +421,7 @@ void Flow::loadSpool(std::int64_t id) {
 }
 
 void Flow::home() {
+  creating_ = false;
   view_.spool.reset();
   view_.bookedG = -1;
   view_.material.reset();
@@ -471,7 +472,13 @@ void Flow::loadMaterials(bool append) {
   changed();
 }
 
+void Flow::createSpool() {
+  chooseSpool();
+  creating_ = true;
+}
+
 void Flow::chooseSpool() {
+  creating_ = false;
   view_.material.reset();
   show(Screen::materials);
   loadMaterials(false);
@@ -498,6 +505,13 @@ void Flow::pickMaterial(std::size_t index) {
   view_.spoolsNext = -1;
   show(Screen::spools);
   moreSpools();
+  if (creating_) {
+    // From "New spool": straight on to the new spool. If the weight is not
+    // still yet, the spools of the material stay on show with the hint and
+    // "New spool from the scale" for a second try.
+    creating_ = false;
+    addSpoolFromScale();
+  }
 }
 
 void Flow::moreSpools() {

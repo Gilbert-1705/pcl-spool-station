@@ -326,8 +326,13 @@ void weightBlock(lv_obj_t* content) {
   steadyLabel = label(r, view.stable ? LV_SYMBOL_OK : "", &pss_font_28, kSuccess);
 }
 
+// The start screen: everything in the middle, the weight large, a line on
+// what to do, and the two ways on: an existing spool or a new one.
 void drawHome(lv_obj_t* c) {
+  lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_gap(c, 14, 0);
   weightBlock(c);
+  lv_obj_set_flex_align(lv_obj_get_child(c, -1), LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
   std::string line;
   if (!status.scale) {
     line = t(T::home_no_scale);
@@ -340,9 +345,16 @@ void drawHome(lv_obj_t* c) {
   } else {
     line = t(T::home_place_spool);
   }
-  label(c, line, &pss_font_20, kMuted);
+  lv_obj_t* hint = label(c, line, &pss_font_20, kMuted);
+  lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_t* r = row(c);
-  button(r, (std::string(LV_SYMBOL_LIST " ") + t(T::home_choose_spool)).c_str(), Act::choose_spool);
+  lv_obj_set_flex_align(r, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_gap(r, 12, 0);
+  for (lv_obj_t* b : {button(r, (std::string(LV_SYMBOL_LIST " ") + t(T::home_choose_spool)).c_str(), Act::choose_spool),
+                      button(r, (std::string(LV_SYMBOL_PLUS " ") + t(T::home_create_spool)).c_str(), Act::create_spool)}) {
+    lv_obj_set_style_min_height(b, 56, 0);
+    lv_obj_set_style_pad_hor(b, 18, 0);
+  }
 }
 
 // The spool's details, shown under its name on request: a screen-only

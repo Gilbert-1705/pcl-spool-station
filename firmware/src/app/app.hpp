@@ -14,6 +14,7 @@ enum class Act : std::uint8_t {
   back,
   settings,
   choose_spool,
+  create_spool,
   search,
   toggle_stock,
   more_materials,

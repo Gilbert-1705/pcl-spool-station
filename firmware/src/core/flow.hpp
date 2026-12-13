@@ -189,6 +189,8 @@ class Flow {
   void moreSpools();
   void pickSpool(std::size_t index);
   void addSpoolFromScale();
+  // createSpool: pick a material, then make a new spool of it from the scale.
+  void createSpool();
   void book();
   void pickEmptyWeight(float grams);
   void writeTag();
@@ -218,6 +220,7 @@ class Flow {
   // onScale handles a spool put on and taken off the scale (tick).
   void onScale(float grossG, bool stable);
 
+  bool creating_ = false;  // createSpool: the material picked next gets a new spool
   bool autoBook_ = false;
   bool spoolOnScale_ = false;
   std::int64_t autoBookedSpool_ = 0;

@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Station: a screen saver. After five minutes without a touch, a weight change or a tag, the boot picture with the weight on the scale's display, dimmed and moved by a pixel or two every few seconds; 15 seconds later the backlight goes off. A touch, a weight or a tag wakes the screen; the waking touch presses nothing.
 - Station: an option under Settings, "Save weight by itself" (off by default): once a spool lies still on the scale its weight is saved without a tap, and again only when it moved by 2 g or more.
 - Station: taking a spool off the scale (under 20 g after at least 50 g) goes back to the start screen.
+- Station: the start screen is laid out in the middle: the weight, a line on what to do, and two buttons, "Choose spool" and "New spool". "New spool" asks for the material and goes straight on to the new spool from the scale.
 - Station: a small thank-you, hidden in the settings.
 - Station: "Details" on a spool shows manufacturer, material, colour, full and empty spool weight.
 - Station: tare and calibration say whether they worked ("Calibrated: the scale now reads 500 g", or why not).

@@ -469,6 +469,29 @@ void test_without_auto_book_nothing_is_booked_but_taking_off_goes_home() {
   TEST_ASSERT_EQUAL(Screen::home, f.view().screen);
 }
 
+void test_new_spool_from_the_start_screen() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.tick(1000, 1100.0F, true);
+  f.createSpool();
+  TEST_ASSERT_EQUAL(Screen::materials, f.view().screen);
+  f.pickMaterial(0);
+  // Straight on to the empty weight of the new spool, not the spool list.
+  TEST_ASSERT_EQUAL(Screen::empty_weight, f.view().screen);
+
+  // Not still: the list stays with the hint, and choosing later is normal.
+  f.home();
+  f.tick(2000, 1100.0F, false);
+  f.createSpool();
+  f.pickMaterial(0);
+  TEST_ASSERT_EQUAL(Screen::spools, f.view().screen);
+  TEST_ASSERT_EQUAL(T::err_weight_unstable, f.view().message.key);
+  f.chooseSpool();
+  f.pickMaterial(0);
+  TEST_ASSERT_EQUAL(Screen::spools, f.view().screen);
+}
+
 void test_unknown_empty_weight_is_asked_once() {
   FakeBackend b = makeBackend();
   b.emptyKnown = false;
@@ -860,6 +883,7 @@ int main(int, char**) {
   RUN_TEST(test_known_tag_opens_its_spool_and_books);
   RUN_TEST(test_auto_book_books_once_and_taking_off_goes_home);
   RUN_TEST(test_without_auto_book_nothing_is_booked_but_taking_off_goes_home);
+  RUN_TEST(test_new_spool_from_the_start_screen);
   RUN_TEST(test_unknown_empty_weight_is_asked_once);
   RUN_TEST(test_choose_spool_then_write_a_blank_tag);
   RUN_TEST(test_write_gives_up_after_three_tries);
