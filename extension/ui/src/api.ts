@@ -26,6 +26,15 @@ export interface Station {
   last_seen: string;
   live: Live | null;
   selection: Selection | null;
+  pairing: Pairing;
+}
+
+/** A station's pairing; never the key. */
+export interface Pairing {
+  state: 'paired' | 'pending' | 'none';
+  paired_at?: string;
+  paired_by_you?: boolean;
+  pending_expires?: string;
 }
 
 export interface MaterialRow {
@@ -159,6 +168,13 @@ export const idOfFile = (kind: AssetKind, text: string): string => {
 
   return typeof id === 'string' ? id : '';
 };
+
+/** Pairs a station with the code its screen shows. */
+export const pairStation = (id: string, code: string): Promise<Pairing> =>
+  call('POST', `/stations/${encodeURIComponent(id)}/pair`, { code });
+
+export const unpairStation = (id: string): Promise<Pairing> =>
+  call('DELETE', `/stations/${encodeURIComponent(id)}/pair`);
 
 export const sendSpool = (id: string, spool: number): Promise<Selection> =>
   call('POST', `/stations/${encodeURIComponent(id)}/select`, { kind: 'spool', spool_id: spool });

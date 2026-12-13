@@ -372,6 +372,7 @@ void drawSettings(lv_obj_t* c) {
         &pss_font_16, kMuted);
   label(c, std::string(t(T::settings_server)) + ": " + (status.server.empty() ? "-" : status.server), &pss_font_16,
         kMuted);
+  if (!status.tlsSeen.empty()) label(c, fmt(T::settings_cert, status.tlsSeen), &pss_font_16, kMuted);
   weightBlock(c);
 
   lv_obj_t* r = row(c);
@@ -400,6 +401,20 @@ void drawSetup(lv_obj_t* c) {
   label(c, status.stationId, &pss_font_16, kMuted);
   lv_obj_t* r = row(c);
   button(r, (std::string(LV_SYMBOL_EYE_OPEN " ") + t(T::settings_look)).c_str(), Act::open_look);
+}
+
+// drawPairing shows the code to enter on the page, or, when the server holds
+// another key for this station, how to pair it again.
+void drawPairing(lv_obj_t* c) {
+  if (view.pairing == PairState::refused) {
+    label(c, t(T::pair_refused), &pss_font_20);
+    lv_obj_t* r = row(c);
+    button(r, (std::string(LV_SYMBOL_REFRESH " ") + t(T::pair_reset)).c_str(), Act::reset_pairing);
+    return;
+  }
+  label(c, t(T::pair_hint), &pss_font_20);
+  label(c, status.pairCode, &pss_font_56, kAccentText);
+  label(c, status.stationId, &pss_font_16, kMuted);
 }
 
 // A choice button: the current one is outlined.
@@ -439,6 +454,7 @@ const char* titleOf(Screen s) {
     case Screen::writing: return t(T::write_title);
     case Screen::settings: return t(T::settings_title);
     case Screen::look: return t(T::settings_look);
+    case Screen::pairing: return t(T::pair_title);
     default: return nullptr;
   }
 }
@@ -455,7 +471,8 @@ std::string signature() {
                   std::to_string(view.busy) + std::to_string(static_cast<int>(view.message.key)) +
                   view.message.detail + "|" + std::to_string(view.writeBlock) + "|" + view.query +
                   std::to_string(view.inStock) + std::to_string(view.materials.size()) +
-                  std::to_string(view.spools.size()) + std::to_string(view.printers.size());
+                  std::to_string(view.spools.size()) + std::to_string(view.printers.size()) + "|" +
+                  std::to_string(static_cast<int>(view.pairing)) + status.pairCode + status.tlsSeen;
   if (view.spool) {
     s += "|" + std::to_string(view.spool->id) + formatGrams(view.spool->remainingG) + view.spool->tool +
          std::to_string(view.spool->tagged);
@@ -495,6 +512,7 @@ void redraw() {
       case Screen::settings: drawSettings(c); break;
       case Screen::look: drawLook(c); break;
       case Screen::setup: drawSetup(c); break;
+      case Screen::pairing: drawPairing(c); break;
     }
   }
 

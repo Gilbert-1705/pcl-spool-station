@@ -5,13 +5,16 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/prusa3d/prusa-connect/sdk/routesapi"
 )
 
 // StationView is one station as the page lists it.
 type StationView struct {
 	Record
-	Live      *Live      `json:"live"`
-	Selection *Selection `json:"selection"`
+	Live      *Live       `json:"live"`
+	Selection *Selection  `json:"selection"`
+	Pairing   PairingView `json:"pairing"`
 }
 
 func (s *Service) pageStations(w http.ResponseWriter, r *http.Request) {
@@ -31,7 +34,7 @@ func (s *Service) pageStations(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		v := StationView{Record: rec}
+		v := StationView{Record: rec, Pairing: s.pairingView(r.Context(), rec.ID, routesapi.PrincipalOf(r))}
 
 		s.mu.Lock()
 		if l, ok := s.live[rec.ID]; ok {

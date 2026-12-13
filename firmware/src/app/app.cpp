@@ -36,6 +36,14 @@ std::string setupPassword() {
   return out;
 }
 
+// newStationKey makes the key that proves the station to the module. A new
+// key needs a new pairing on the page.
+std::string newStationKey() {
+  std::uint8_t random[32];
+  esp_fill_random(random, sizeof(random));
+  return makeStationKey(random);
+}
+
 Config config;
 Scale scale;
 NfcReader reader;
@@ -58,6 +66,7 @@ void publish() {
   status.scale = scale.present();
   status.portal = portalActive();
   status.flipped = config.flipped;
+  status.tlsSeen = client.seenFingerprint();
   ++sharedRevision;
   xSemaphoreGive(lock);
 }
@@ -65,6 +74,25 @@ void publish() {
 void restartSoon() {
   delay(500);
   ESP.restart();
+}
+
+std::string seenFingerprint() { return client.seenFingerprint(); }
+
+// newPairCode shows a new code; the server takes it with the next hello.
+void newPairCode() {
+  const std::string code = makeCode(esp_random());
+  if (lock != nullptr) xSemaphoreTake(lock, portMAX_DELAY);
+  status.pairCode = code;
+  if (lock != nullptr) xSemaphoreGive(lock);
+}
+
+// rekey makes a new key, so the station must be paired again, with a new code.
+void rekey() {
+  config.stationKey = newStationKey();
+  config.paired = false;
+  saveConfig(config);
+  newPairCode();
+  client.setPairing(config.stationKey, status.pairCode);
 }
 
 void portalSaved(const Config& c) {
@@ -75,6 +103,8 @@ void portalSaved(const Config& c) {
   merged.module = config.module;
   merged.skin = config.skin;
   merged.prefsPending = c.lang != config.lang || config.prefsPending;
+  merged.stationKey = config.stationKey;
+  merged.paired = config.paired;
   saveConfig(merged);
   restartSoon();
 }
@@ -119,14 +149,19 @@ void handle(const Action& a) {
       saveConfig(config);
       break;
     case Act::open_portal:
-      if (!portalActive()) portalStart(config, status.apName, status.apPass, portalSaved);
+      if (!portalActive()) portalStart(config, status.apName, status.apPass, portalSaved, seenFingerprint);
       break;
     case Act::restart: restartSoon(); break;
+    case Act::reset_pairing:
+      rekey();
+      connected = false;
+      break;
   }
 }
 
 void worker(void*) {
   std::uint32_t lastWifiTry = 0;
+  std::uint32_t lastHello = 0;
 
   for (;;) {
     const std::uint32_t now = millis();
@@ -147,7 +182,12 @@ void worker(void*) {
 
     if (config.complete()) {
       if (WiFi.status() == WL_CONNECTED) {
-        if (!connected) connected = flow->connect();
+        // A refused key or a lost pairing needs a new hello; tries are spaced.
+        if (connected && flow->view().pairing != PairState::paired) connected = false;
+        if (!connected && now - lastHello >= 3000) {
+          lastHello = now;
+          connected = flow->connect();
+        }
         if (connected) flow->tick(now, scale.grams(), scale.steady());
       } else {
         connected = false;
@@ -211,6 +251,12 @@ void appStart() {
   status.apPass = setupPassword();
   status.server = config.server;
   status.version = PSS_VERSION;
+  if (!validStationKey(config.stationKey)) {
+    config.stationKey = newStationKey();
+    config.paired = false;
+    saveConfig(config);
+  }
+  newPairCode();
 
   lock = xSemaphoreCreateMutex();
   actions = xQueueCreate(16, sizeof(Action));
@@ -220,7 +266,8 @@ void appStart() {
   status.scale = scale.begin(config.cal);
   status.nfc = reader.begin();
 
-  client.configure(config.server, config.token, config.module, status.stationId, PSS_VERSION);
+  client.configure(config.server, config.token, config.module, status.stationId, PSS_VERSION, config.tls);
+  client.setPairing(config.stationKey, status.pairCode);
   assets.begin();
   flow = new Flow(client, reader, assets);
   flow->onPrefs = [](const std::string& lang, const std::string& skin, bool pending) {
@@ -230,6 +277,19 @@ void appStart() {
     config.prefsPending = pending;
     saveConfig(config);
   };
+  flow->onPairing = [](PairState state, bool newCode) {
+    if (state == PairState::paired && !config.paired) {
+      config.paired = true;
+      saveConfig(config);
+    } else if (state == PairState::required && config.paired) {
+      // It was paired and is not any more (unpaired on the page): pair again
+      // with a new key, so a copy of the old one is worth nothing.
+      rekey();
+    } else if (state == PairState::required && newCode) {
+      newPairCode();
+      client.setPairing(config.stationKey, status.pairCode);
+    }
+  };
   flow->boot(config.lang, config.skin, config.prefsPending);
   flow->onChange = publish;
 
@@ -238,7 +298,7 @@ void appStart() {
     WiFi.setHostname(status.apName.c_str());
     WiFi.begin(config.wifiSsid.c_str(), config.wifiPass.c_str());
   } else {
-    portalStart(config, status.apName, status.apPass, portalSaved);
+    portalStart(config, status.apName, status.apPass, portalSaved, seenFingerprint);
   }
 
   publish();

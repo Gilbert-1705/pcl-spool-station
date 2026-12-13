@@ -9,6 +9,7 @@ namespace {
 WebServer server(80);
 Config held;
 void (*onSaved)(const Config&) = nullptr;
+std::string (*seenFp)() = nullptr;
 bool active = false;
 
 String escape(const std::string& s) {
@@ -28,11 +29,13 @@ String escape(const std::string& s) {
 void page() {
   const bool de = held.lang == "de";
   String html;
-  html.reserve(3000);
+  html.reserve(6500);
   html += F("<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width'>"
             "<title>PCL Spool Station</title><style>body{font:16px system-ui;margin:2em auto;max-width:28em;"
             "padding:0 1em}label{display:block;margin:.8em 0 .2em}input,select{width:100%;padding:.5em;"
-            "box-sizing:border-box}button{margin-top:1.2em;padding:.6em 1.2em}small{color:#666}</style></head>"
+            "box-sizing:border-box}textarea{width:100%;height:7em;font:12px monospace;box-sizing:border-box}"
+            "input[type=checkbox]{width:auto}fieldset{margin-top:1.2em}button{margin-top:1.2em;padding:.6em 1.2em}"
+            "small{color:#666}</style></head>"
             "<body><h1>PCL Spool Station</h1><form method=post action=/save>");
   html += de ? "<label>WLAN</label>" : "<label>Wi-Fi network</label>";
   html += "<input name=ssid required value=\"" + escape(held.wifiSsid) + "\">";
@@ -48,6 +51,26 @@ void page() {
   html += de ? "<small>In Prusa Connect: Einstellungen, API-Zugangsdaten. Leer lassen, um das gespeicherte zu "
                "behalten.</small>"
              : "<small>In Prusa Connect: Settings, API credentials. Leave empty to keep the stored one.</small>";
+  // How an https:// server is trusted: a pinned certificate (default), a CA,
+  // or, only when chosen, no check at all.
+  const std::string seen = seenFp != nullptr ? seenFp() : std::string();
+  html += de ? "<fieldset><legend>Nur bei https://</legend>" : "<fieldset><legend>Only for https://</legend>";
+  html += de ? "<label>Fingerabdruck des Serverzertifikats (SHA-256)</label>"
+             : "<label>Server certificate fingerprint (SHA-256)</label>";
+  html += "<input name=fp autocomplete=off spellcheck=false value=\"" + escape(held.tls.fingerprint) + "\">";
+  if (!seen.empty()) {
+    html += de ? "<small>Zuletzt vom Server gezeigt (mit dem Zertifikat im Browser vergleichen): "
+               : "<small>Last shown by the server (compare with the certificate in your browser): ";
+    html += escape(seen) + "</small>";
+  }
+  html += de ? "<label>Oder: CA-Zertifikat (PEM)</label>" : "<label>Or: CA certificate (PEM)</label>";
+  html += "<textarea name=ca spellcheck=false>" + escape(held.tls.ca) + "</textarea>";
+  html += de ? "<small>Für ein Zertifikat mit Hostnamen, das diese CA ausgestellt hat.</small>"
+             : "<small>For a certificate with a host name that this CA issued.</small>";
+  html += String("<label><input type=checkbox name=insecure") + (held.tls.insecure ? " checked" : "") + "> ";
+  html += de ? "Zertifikat nicht prüfen (verschlüsselt, aber unsicher)</label>"
+             : "Do not check the certificate (encrypted, but not safe)</label>";
+  html += "</fieldset>";
   html += de ? "<label>Sprache</label>" : "<label>Language</label>";
   html += "<select name=lang><option value=en" + String(de ? "" : " selected") + ">English</option>";
   html += "<option value=de" + String(de ? " selected" : "") + ">Deutsch</option>";
@@ -72,6 +95,18 @@ void save() {
     c.prefsPending = true;  // chosen here, so it wins on the next hello
   }
 
+  const std::string fp = server.arg("fp").c_str();
+  const std::string ca = server.arg("ca").c_str();
+  c.tls.fingerprint = normalizeFingerprint(fp);
+  c.tls.ca = ca;
+  c.tls.insecure = server.hasArg("insecure");
+  if ((!fp.empty() && c.tls.fingerprint.empty()) || (!ca.empty() && !validCaPem(ca))) {
+    server.send(400, "text/plain; charset=utf-8",
+                c.lang == "de" ? "Der Fingerabdruck braucht 64 Hex-Zeichen, das CA-Zertifikat das PEM-Format."
+                               : "The fingerprint needs 64 hex digits, the CA certificate PEM format.");
+    return;
+  }
+
   if (c.wifiSsid.empty() || c.server.empty() || c.token.empty() ||
       (c.server.rfind("http://", 0) != 0 && c.server.rfind("https://", 0) != 0)) {
     server.send(400, "text/plain; charset=utf-8",
@@ -88,9 +123,10 @@ void save() {
 }  // namespace
 
 void portalStart(const Config& current, const std::string& apName, const std::string& apPass,
-                 void (*saved)(const Config&)) {
+                 void (*saved)(const Config&), std::string (*seen)()) {
   held = current;
   onSaved = saved;
+  seenFp = seen;
   WiFi.mode(current.wifiSsid.empty() ? WIFI_AP : WIFI_AP_STA);
   WiFi.softAP(apName.c_str(), apPass.c_str());
   server.on("/", HTTP_GET, page);

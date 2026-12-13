@@ -2,6 +2,8 @@
 
 #include <ArduinoJson.h>
 
+#include <cstdio>
+
 #include "core/codec.hpp"
 
 namespace pss {
@@ -190,9 +192,44 @@ Problem parseProblem(int status, const std::string& json) {
     p.detail = str(doc["detail"]);
     if (p.detail.empty()) p.detail = str(doc["title"]);
     p.block = doc["params"]["block"] | -1;
+    p.newCode = doc["params"]["new_code"] | false;
   }
   if (p.code.empty()) p.code = "http/" + std::to_string(status);
   return p;
+}
+
+std::string withKey(const std::string& body, const std::string& key, const std::string& pairCode) {
+  JsonDocument doc;
+  if (body.empty() || deserializeJson(doc, body) || !doc.is<JsonObject>()) return body;
+  doc["key"] = key;
+  if (!pairCode.empty()) doc["pair_code"] = pairCode;
+  std::string out;
+  serializeJson(doc, out);
+  return out;
+}
+
+std::string makeStationKey(const std::uint8_t random[32]) {
+  static constexpr char kHex[] = "0123456789abcdef";
+  std::string out;
+  for (int i = 0; i < 32; ++i) {
+    out += kHex[random[i] >> 4];
+    out += kHex[random[i] & 0x0F];
+  }
+  return out;
+}
+
+std::string makeCode(std::uint32_t random) {
+  char buf[8];
+  std::snprintf(buf, sizeof(buf), "%06u", static_cast<unsigned>(random % 1000000U));
+  return buf;
+}
+
+bool validStationKey(const std::string& key) {
+  if (key.size() != 64) return false;
+  for (const char c : key) {
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+  }
+  return true;
 }
 
 std::string helloBody(const std::string& station, const std::string& firmware, const std::string& lang,

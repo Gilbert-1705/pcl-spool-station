@@ -76,7 +76,15 @@ enum class Screen : std::uint8_t {
   writing,
   settings,
   look,
-  setup
+  setup,
+  pairing
+};
+
+// PairState is how the server sees this station's key.
+enum class PairState : std::uint8_t {
+  paired,    // the key is the paired one
+  required,  // not paired: the station shows its code until it is entered on the page
+  refused    // paired with another key: unpair on the page, or make a new key here
 };
 
 const char* screenName(Screen s);
@@ -99,6 +107,7 @@ struct View {
   bool lookOffline = false;
 
   bool online = false;
+  PairState pairing = PairState::paired;
   std::string stationName;
 
   float grossG = 0;
@@ -144,6 +153,10 @@ class Flow {
   // onPrefs is called when the language or skin changes, to keep them over
   // a restart. pending: chosen here while offline, not yet on the server.
   std::function<void(const std::string& lang, const std::string& skin, bool pending)> onPrefs;
+
+  // onPairing is called with what the server said about the key. newCode:
+  // the shown code was guessed at, the station must make a new one.
+  std::function<void(PairState state, bool newCode)> onPairing;
 
   // boot shows the language and skin kept from the last run, from the cache
   // or built in, before the network is up.
@@ -192,6 +205,9 @@ class Flow {
     if (onChange) onChange();
   }
   void show(Screen s);
+  // pairingProblem handles PAIRING_REQUIRED and KEY_REFUSED: the station goes
+  // offline and shows the pairing screen. It reports whether p was one.
+  bool pairingProblem(const Problem& p);
   void fail(const Problem& p);
   void note(T key, const std::string& detail = "");
   void openSpool(const SpoolView& s);

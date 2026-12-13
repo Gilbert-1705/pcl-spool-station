@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -267,13 +268,33 @@ func newRig(t *testing.T) *rig {
 	r.svc = New(materials.New(r.fake), r.store, func() time.Time { return r.now })
 	r.h = r.svc.Handler()
 
+	// The test station is paired with testKey, as after the page confirmed it.
+	h := keyHash(testKey)
+	pair, _ := json.Marshal(Pairing{KeyHash: hex.EncodeToString(h[:]), PairedAt: r.now, PairedBy: "user:test"})
+	r.store.m["pair/"+st] = pair
+
 	return r
 }
+
+// testKey is the key the test station st holds. rig.do adds it to every body
+// that names st and carries no key of its own.
+var testKey = strings.Repeat("a1", 32)
 
 func (r *rig) do(method, path string, body any) (int, map[string]any) {
 	r.t.Helper()
 
 	var rd *bytes.Reader
+
+	if m, ok := body.(map[string]any); ok && m["station"] == st {
+		if _, has := m["key"]; !has {
+			withKey := map[string]any{"key": testKey}
+			for k, v := range m {
+				withKey[k] = v
+			}
+
+			body = withKey
+		}
+	}
 
 	if body != nil {
 		b, _ := json.Marshal(body)

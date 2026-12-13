@@ -165,6 +165,7 @@ T errorKey(const std::string& code) {
   if (code == "station/MATERIALS_REFUSED") return T::err_materials_refused;
   if (code == "http/401" || code == "http/403") return T::err_unauthorized;
   if (code == "net") return T::err_network;
+  if (code == "tls") return T::err_tls;
 
   return T::err_bad_request;
 }

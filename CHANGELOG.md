@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Security
+- Stations are paired with the module: a station makes a random key and shows a 6-digit code; a person enters the code on the page ("Pair"). The module keeps only the key's SHA-256 and refuses requests that speak for a station without its key. Five wrong codes block pairing for ten minutes; only the person who paired a station can unpair it; an unpaired station makes a new key. Before, anyone who could operate the module could act as any station.
+- The station checks the certificate of an `https://` server: against a pinned SHA-256 fingerprint or a CA certificate entered in the setup. Without either it sends nothing and shows the fingerprint it saw, under Settings and in the setup form. Not checking is an option that has to be ticked ("Do not check the certificate"). Until 0.2.0 any certificate was accepted.
+
 ### Changed
 - Credits and requirements name the hardware design of OpenTag Station by 76cb and link its print files on Printables.
 

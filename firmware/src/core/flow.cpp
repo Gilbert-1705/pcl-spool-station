@@ -18,6 +18,7 @@ const char* screenName(Screen s) {
     case Screen::settings: return "settings";
     case Screen::look: return "look";
     case Screen::setup: return "setup";
+    case Screen::pairing: return "pairing";
   }
   return "home";
 }
@@ -33,12 +34,20 @@ bool Flow::connect() {
   auto r = backend_.hello(view_.texts->code(), view_.skin.id, prefsPending_);
   if (!r) {
     setOnline(false);
+    if (pairingProblem(r.problem)) return false;
+    // Say once why the station stays offline when the certificate is the cause.
+    if (r.problem.code == "tls" && !(view_.message.error && view_.message.key == T::err_tls)) fail(r.problem);
     return false;
   }
 
   view_.stationName = r.value->name;
   view_.emptyWeights = r.value->emptyWeights;
   view_.online = true;
+  if (view_.pairing != PairState::paired) {
+    view_.pairing = PairState::paired;
+    if (view_.screen == Screen::pairing) view_.screen = Screen::home;
+  }
+  if (onPairing) onPairing(PairState::paired, false);
   const bool wasPending = prefsPending_;
   prefsPending_ = false;
   applyPrefs(r.value->prefs);
@@ -241,10 +250,31 @@ void Flow::show(Screen s) {
   changed();
 }
 
+bool Flow::pairingProblem(const Problem& p) {
+  PairState state;
+  if (p.code == "station/PAIRING_REQUIRED") {
+    state = PairState::required;
+  } else if (p.code == "station/KEY_REFUSED") {
+    state = PairState::refused;
+  } else {
+    return false;
+  }
+
+  view_.busy = false;
+  view_.online = false;
+  view_.pairing = state;
+  view_.message = Message{};
+  if (view_.screen != Screen::settings && view_.screen != Screen::look) show(Screen::pairing);
+  if (onPairing) onPairing(state, p.newCode);
+  changed();
+  return true;
+}
+
 void Flow::fail(const Problem& p) {
+  if (pairingProblem(p)) return;
   view_.busy = false;
   view_.message = Message{errorKey(p.code), p.detail, true};
-  if (p.code == "net") view_.online = false;
+  if (p.code == "net" || p.code == "tls") view_.online = false;
   changed();
 }
 
@@ -277,6 +307,7 @@ void Flow::tick(std::uint32_t nowMs, float grossG, bool stable) {
   if (!r) {
     setOnline(false);
     posted_ = true;  // try again after the interval, not on every tick
+    pairingProblem(r.problem);
     return;
   }
 
@@ -368,7 +399,7 @@ void Flow::home() {
   view_.material.reset();
   waiting_ = Waiting::nothing;
   view_.message = Message{};
-  show(Screen::home);
+  show(view_.pairing == PairState::paired ? Screen::home : Screen::pairing);
 }
 
 void Flow::back() {

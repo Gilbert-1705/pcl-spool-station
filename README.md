@@ -57,14 +57,22 @@ Approve its call to `com.github.aux.prusa3d.materials`. The page appears under E
 1. Build and flash the firmware (needs Python 3, Node 22 and PlatformIO 6.1): `cd firmware && pio run -e station -t upload`. The build fetches the NFC library and converts the fonts.
 2. On first start the station opens a Wi-Fi network `PCL-Spool-xxxx`. Its password is shown on the station's screen. Join it and open `http://192.168.4.1`.
 3. Enter your Wi-Fi, the address of Prusa Connect Local (for example `https://connect.example` or `http://192.0.2.10:8080`), an API token and the language. Create the token in Prusa Connect under Settings → API credentials, with scope **operate**. Use a token for this station only.
-4. Tare the empty scale and calibrate it with a known weight under Settings.
+4. For an `https://` address, choose how the station trusts the server (section "Only for https://" in the form):
+   - **Fingerprint** (default way): leave the field empty and save. The station connects, sends nothing and shows the SHA-256 fingerprint of the server's certificate under Settings and in the form ("Last shown by the server"). Compare it with the certificate in your browser, enter it and save again. From then on the station sends the token only to a server with exactly this certificate. After a certificate change, enter the new fingerprint.
+   - **CA certificate**: paste the PEM of the CA that issued the server certificate (for example your own home CA). The chain and the host name are checked; use a host name in the address, not an IP address.
+   - **Do not check the certificate**: encrypted, but any certificate is accepted. Only for a network you trust.
+
+   Without one of these the station refuses `https://` servers.
+5. Pair the station: it shows a 6-digit code. Open the page "Spool station" in Prusa Connect and enter the code at the station marked "not paired". From then on only this station, with the key it made, can speak as itself; after "Unpair" on the page it makes a new key and shows a new code.
+6. Tare the empty scale and calibrate it with a known weight under Settings.
 
 Language and look can be changed on the station (Settings → Language and look) or for each station on the page.
 
 ## Network and security
 
 - The station talks only to the Prusa Connect Local address you enter, with the API token as a bearer token. The extension makes no connections outside Prusa Connect; it calls Materials through the host, as the person the token belongs to.
-- Use `https://` for the server address where you can. The station does not yet check the server's certificate ([limitations](#limitations-and-plans)); on `http://` the token travels in the clear on your network.
+- Use `https://` for the server address where you can. By default the station checks the server's certificate against a pinned fingerprint or a CA (see the setup); not checking it is an option you have to choose. On `http://` the token travels in the clear on your network.
+- Each station is paired once with a code from its screen. It proves itself with a random key it made; the extension keeps only the key's SHA-256. Requests that speak for a station without its key are refused. Only the person who paired a station can unpair it.
 - The setup network is WPA2-protected with a password that is new at every start and shown only on the station's screen.
 - Details for reviewers: [docs/security-notes.md](docs/security-notes.md). Reporting vulnerabilities: [SECURITY.md](SECURITY.md).
 
@@ -81,7 +89,7 @@ Go 1.26, Node 22, pnpm 11, Python 3 and PlatformIO 6.1 are needed.
 ## Limitations and plans
 
 - Not yet tested on the hardware or on a live Prusa Connect Local.
-- The station does not check the TLS certificate of the server (`https://` protects against eavesdropping, not against a server that pretends to be yours). Pinning the server's certificate is planned.
+- A pinned fingerprint has to be entered again when the server's certificate changes (for example a renewed Let's Encrypt certificate); a CA certificate avoids that.
 - The API token is kept in the ESP32's NVS without flash encryption. Someone with the station in hand can read it; use a token for this station only and revoke it when the station is lost.
 - Planned: firmware updates through Prusa Connect Local, hardware status on the page, dimming the screen when idle, setting a location while weighing.
 

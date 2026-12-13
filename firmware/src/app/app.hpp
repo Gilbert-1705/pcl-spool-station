@@ -37,6 +37,7 @@ enum class Act : std::uint8_t {
   flip,
   open_portal,
   restart,
+  reset_pairing,
 };
 
 struct Action {
@@ -59,6 +60,8 @@ struct Status {
   std::string apName;
   std::string apPass;  // WPA2 password of the setup network, new at every start
   std::string version;
+  std::string tlsSeen;  // fingerprint of the https server's certificate, AB:CD:...
+  std::string pairCode;  // shown while the station waits to be paired
 };
 
 void appStart();

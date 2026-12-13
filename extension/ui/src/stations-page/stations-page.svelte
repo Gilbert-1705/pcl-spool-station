@@ -8,6 +8,7 @@
   import {
     type Assets,
     type MaterialRow,
+    pairStation,
     readAssets,
     readStations,
     Refused,
@@ -20,6 +21,7 @@
     spoolsOf,
     type Station,
     swatch,
+    unpairStation,
     withdraw,
   } from '../api';
   import { heldHost } from '../host';
@@ -42,6 +44,31 @@
 
   let renaming = $state('');
   let newName = $state('');
+
+  // Pairing: the code typed for a station, and an unpairing to confirm.
+  let codes = $state<Record<string, string>>({});
+  let unpairing = $state('');
+
+  const pair = async (station: Station): Promise<void> => {
+    try {
+      await pairStation(station.id, (codes[station.id] ?? '').replace(/\s/g, ''));
+      codes[station.id] = '';
+      notice = t('pair.done', { station: station.name });
+      await load();
+    } catch (error) {
+      problem = explain(error);
+    }
+  };
+
+  const unpair = async (station: Station): Promise<void> => {
+    try {
+      await unpairStation(station.id);
+      unpairing = '';
+      await load();
+    } catch (error) {
+      problem = explain(error);
+    }
+  };
 
   let looks = $state<Assets>({ languages: [], skins: [] });
 
@@ -171,12 +198,41 @@
             <Badge variant={station.live?.online ? 'success' : 'secondary'}>
               {station.live?.online ? t('station.online') : t('station.offline')}
             </Badge>
+            {#if station.pairing.state === 'paired'}
+              <Badge variant="secondary">{t('pair.paired')}</Badge>
+            {:else}
+              <Badge variant="destructive">{t('pair.not_paired')}</Badge>
+            {/if}
             <span class="text-xs font-normal text-muted-foreground">{station.id} · {station.firmware}</span>
           </span>
         </CardTitle>
       </CardHeader>
       <CardContent>
         <div class="flex flex-col gap-3">
+          {#if station.pairing.state === 'pending'}
+            <form
+              class="flex flex-wrap items-center gap-2 text-sm"
+              onsubmit={(event) => {
+                event.preventDefault();
+                void pair(station);
+              }}
+            >
+              {t('pair.enter')}
+              <input
+                class={field}
+                bind:value={codes[station.id]}
+                inputmode="numeric"
+                autocomplete="off"
+                maxlength="7"
+                required
+                aria-label={t('pair.code')}
+              />
+              <Button type="submit" size="sm">{t('pair.pair')}</Button>
+            </form>
+          {:else if station.pairing.state === 'none'}
+            <p class="text-sm text-muted-foreground">{t('pair.waiting')}</p>
+          {/if}
+
           {#if station.live?.online}
             <p class="text-2xl font-semibold tabular-nums">
               {t('station.gross', { grams: formatNumber(station.live.gross_g, { maximumFractionDigits: 1 }) })}
@@ -220,7 +276,18 @@
                 newName = station.name;
               }}>{t('station.rename')}</Button
             >
+            {#if station.pairing.state === 'paired' && unpairing !== station.id}
+              <Button variant="ghost" size="sm" onclick={() => (unpairing = station.id)}>{t('pair.unpair')}</Button>
+            {/if}
           </div>
+
+          {#if unpairing === station.id}
+            <p class="flex flex-wrap items-center gap-2 text-sm">
+              {t('pair.unpair_confirm')}
+              <Button variant="destructive" size="sm" onclick={() => void unpair(station)}>{t('pair.unpair')}</Button>
+              <Button variant="ghost" size="sm" onclick={() => (unpairing = '')}>{t('page.cancel')}</Button>
+            </p>
+          {/if}
 
           <div class="flex flex-wrap items-center gap-3 text-sm">
             <label class="flex items-center gap-2">
