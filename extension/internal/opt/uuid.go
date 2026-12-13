@@ -71,7 +71,8 @@ func (u UUID) IsZero() bool { return u == UUID{} }
 // V5 derives a name-based UUID (version 5) from a namespace and the binary
 // concatenation of parts.
 func V5(namespace UUID, parts ...[]byte) UUID {
-	h := sha1.New() //nolint:gosec // see the import.
+	// SHA-1 is what RFC 9562 defines version 5 with; it names, it protects nothing.
+	h := sha1.New() //nolint:gosec // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
 	h.Write(namespace[:])
 
 	for _, p := range parts {

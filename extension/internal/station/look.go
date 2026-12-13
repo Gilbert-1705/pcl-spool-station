@@ -221,7 +221,9 @@ func (s *Service) file(w http.ResponseWriter, r *http.Request, kind, id string) 
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("ETag", `"`+assets.Rev(raw)+`"`)
-	_, _ = w.Write(raw)
+	// raw is JSON the module checked and wrote itself, served as JSON with
+	// nosniff (see guard); no HTML is ever built from it.
+	_, _ = w.Write(raw) // nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter
 }
 
 func (s *Service) deviceLanguage(w http.ResponseWriter, r *http.Request) {
@@ -331,10 +333,14 @@ func (s *Service) pagePutLanguage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The report is filled as far as the check got, also when it fails: its
+	// problems tell the page which texts to fix. It is a value, never nil.
 	stored, rep, err := assets.CheckLanguage(raw)
+	problems := rep.Problems
+
 	if err != nil {
 		problem(w, http.StatusBadRequest, CodeBadFile, "The language file cannot be used",
-			strings.TrimPrefix(err.Error(), assets.ErrBadFile.Error()+": "), map[string]any{"problems": rep.Problems})
+			strings.TrimPrefix(err.Error(), assets.ErrBadFile.Error()+": "), map[string]any{"problems": problems})
 
 		return
 	}

@@ -6,6 +6,7 @@
 # Sources: Montserrat Medium and Font Awesome 5 as LVGL ships them in
 # scripts/built_in_font of lvgl v8.3.11 (both SIL Open Font License 1.1).
 # Needs node/npx; the fonts are generated once into src/ui/fonts/.
+import hashlib
 import os
 import subprocess
 import urllib.request
@@ -14,6 +15,12 @@ Import("env")  # noqa: F821  (provided by PlatformIO)
 
 LVGL = "https://raw.githubusercontent.com/lvgl/lvgl/v8.3.11/scripts/built_in_font/"
 CONV = "lv_font_conv@1.5.2"
+# SHA-256 of the files at lvgl v8.3.11. A download with another hash is
+# refused, so a changed or replaced file never ends up in the firmware.
+SOURCES = {
+    "Montserrat-Medium.ttf": "421f26b23e2be6b98373d32acd3cb2897b154d4bf0a77d26534ce476e4cbed53",
+    "FontAwesome5-Solid+Brands+Regular.woff": "f4e42f6cd69e5dbdcccc0f2f5be136cebde0e427641e45403bf9173a92da95f4",
+}
 ROOT = env.subst("$PROJECT_DIR")  # noqa: F821
 OUT = os.path.join(ROOT, "src", "ui", "fonts")
 CACHE = os.path.join(ROOT, ".pio", "font-sources")
@@ -36,12 +43,27 @@ FONTS = [
 ]
 
 
+def sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
 def fetch(name):
+    want = SOURCES[name]
     os.makedirs(CACHE, exist_ok=True)
     path = os.path.join(CACHE, name)
-    if not os.path.exists(path):
-        print("pss fonts: downloading", name)
-        urllib.request.urlretrieve(LVGL + name, path)
+    if os.path.exists(path) and sha256(path) == want:
+        return path
+    print("pss fonts: downloading", name)
+    part = path + ".part"
+    # The address is a constant pinned to a release tag and the name comes
+    # from SOURCES; the file is checked against its hash before use.
+    urllib.request.urlretrieve(LVGL + name, part)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+    got = sha256(part)
+    if got != want:
+        os.remove(part)
+        raise SystemExit("pss fonts: %s has SHA-256 %s, expected %s" % (name, got, want))
+    os.replace(part, path)
     return path
 
 
