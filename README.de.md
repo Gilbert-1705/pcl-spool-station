@@ -113,10 +113,10 @@ Benötigt werden Go 1.26, Node 22, pnpm 11, Python 3 und PlatformIO 6.1.
 
 ## Grenzen und Pläne
 
-- Noch nicht auf der Hardware und an einem laufenden Prusa Connect Local getestet.
+- Der Hardwaretest läuft noch (siehe Stand oben).
 - Ein hinterlegter Fingerabdruck muss neu eingetragen werden, wenn sich das Zertifikat des Servers ändert (zum Beispiel ein erneuertes Let's-Encrypt-Zertifikat); ein CA-Zertifikat vermeidet das.
-- Der API-Token liegt im NVS des ESP32 ohne Flash-Verschlüsselung. Wer die Station in der Hand hat, kann ihn auslesen; deshalb einen eigenen Token nur für die Station verwenden und ihn bei Verlust widerrufen.
-- Geplant: Firmware-Updates über Prusa Connect Local, Hardwarezustand auf der Seite, Bildschirm dimmen bei Ruhe, Lagerort beim Wiegen setzen.
+- Der API-Token liegt im NVS des ESP32 ohne Flash-Verschlüsselung. Wer die Station in der Hand hat, kann ihn auslesen; deshalb einen eigenen Token nur für die Station verwenden und ihn bei Verlust widerrufen. Auf Flash-Verschlüsselung wird bewusst verzichtet: Sie brennt eFuses unwiderruflich, ein Fehler kann das Board unbrauchbar machen, und die Station ließe sich nicht mehr per USB flashen.
+- Geplant: Firmware-Updates über Prusa Connect Local (Upload auf der Seite, signierte Images, startet die neue Version nicht, kommt die vorherige zurück), Hardwarezustand auf der Seite, Lagerort beim Wiegen setzen.
 
 ## Credits
 

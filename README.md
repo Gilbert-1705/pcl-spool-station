@@ -113,10 +113,10 @@ Go 1.26, Node 22, pnpm 11, Python 3 and PlatformIO 6.1 are needed.
 
 ## Limitations and plans
 
-- Not yet tested on the hardware or on a live Prusa Connect Local.
+- The hardware test is still running (see the status above).
 - A pinned fingerprint has to be entered again when the server's certificate changes (for example a renewed Let's Encrypt certificate); a CA certificate avoids that.
-- The API token is kept in the ESP32's NVS without flash encryption. Someone with the station in hand can read it; use a token for this station only and revoke it when the station is lost.
-- Planned: firmware updates through Prusa Connect Local, hardware status on the page, dimming the screen when idle, setting a location while weighing.
+- The API token is kept in the ESP32's NVS without flash encryption. Someone with the station in hand can read it; use a token for this station only and revoke it when the station is lost. Flash encryption is left out on purpose: it burns eFuses for good, a mistake can make the board unusable, and the station could no longer be flashed over USB.
+- Planned: firmware updates through Prusa Connect Local (upload on the page, signed images, the previous version comes back if the new one does not start), hardware status on the page, setting a location while weighing.
 
 ## Credits
 
