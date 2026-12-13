@@ -22,6 +22,7 @@ Stand: **frühe Entwicklung (0.2.0, nicht veröffentlicht)**. Gebaut gegen Prusa
 | ![Start](docs/screens/de/home.png) | ![Eine Spule](docs/screens/de/spool.png) |
 | ![Spulen eines Materials](docs/screens/de/spools.png) | ![Einstellungen](docs/screens/de/settings.png) |
 | ![Einrichtung](docs/screens/de/setup.png) | ![Kopplung](docs/screens/de/pairing.png) |
+| ![Info](docs/screens/de/about.png) | |
 
 Gezeichnet vom Bildschirm-Simulator aus dem Code der Firmware (`cd firmware/sim && make docs`), mit erfundenen Daten. Der Startbildschirm zählt bis 100 g, während die Station startet; nach fünf Minuten ohne Bedienung zeigt sie dasselbe Bild als Bildschirmschoner.
 

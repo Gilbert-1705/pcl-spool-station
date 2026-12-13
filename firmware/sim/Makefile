@@ -62,7 +62,7 @@ clean:
 # The pictures in the documentation (docs/screens), drawn again from this
 # simulator: the boot animation and a few screens in English and German.
 DOCS    := ../../docs/screens
-SHOTS   := setup pairing home spool spools settings
+SHOTS   := setup pairing home spool spools settings about
 .PHONY: docs
 docs: all
 	mkdir -p $(DOCS)/en $(DOCS)/de

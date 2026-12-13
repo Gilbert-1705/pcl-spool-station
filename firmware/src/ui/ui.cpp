@@ -147,6 +147,44 @@ lv_obj_t* button(lv_obj_t* parent, const char* text, Act act, int a = 0, int b =
   return btn;
 }
 
+// localButton is a button the screen handles itself, without the worker.
+lv_obj_t* localButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb) {
+  lv_obj_t* btn = lv_btn_create(parent);
+  if (buttonStyle != nullptr) lv_obj_add_style(btn, buttonStyle, 0);
+  lv_obj_t* l = lv_label_create(btn);
+  lv_label_set_text(l, text);
+  lv_obj_center(l);
+  lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, nullptr);
+  return btn;
+}
+
+// The About page under Settings, drawn by the screen alone. Seven taps on
+// the version play the boot animation, as Android hides its own surprise.
+bool showAbout = false;
+int versionTaps = 0;
+std::uint32_t lastVersionTap = 0;
+
+void openAbout(lv_event_t*) {
+  showAbout = true;
+  versionTaps = 0;
+  drawnSignature.clear();
+}
+
+void closeAbout(lv_event_t*) {
+  showAbout = false;
+  drawnSignature.clear();
+}
+
+void tapVersion(lv_event_t*) {
+  const std::uint32_t now = millis();
+  versionTaps = now - lastVersionTap < 1500 ? versionTaps + 1 : 1;
+  lastVersionTap = now;
+  if (versionTaps >= 7) {
+    versionTaps = 0;
+    bootBegin();  // uiLoop takes it from here and comes back
+  }
+}
+
 lv_obj_t* label(lv_obj_t* parent, const std::string& text, const lv_font_t* font, lv_color_t color) {
   lv_obj_t* l = lv_label_create(parent);
   lv_label_set_text(l, text.c_str());
@@ -237,7 +275,11 @@ void topBar(const std::string& title, bool backButton) {
   lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_gap(bar, 10, 0);
 
-  if (backButton) button(bar, LV_SYMBOL_LEFT, Act::back);
+  if (backButton && showAbout) {
+    localButton(bar, LV_SYMBOL_LEFT, closeAbout);
+  } else if (backButton) {
+    button(bar, LV_SYMBOL_LEFT, Act::back);
+  }
   lv_obj_t* title_ = label(bar, title);
   lv_obj_set_flex_grow(title_, 1);
 
@@ -313,16 +355,6 @@ bool showDetails = false;
 void toggleDetails(lv_event_t*) {
   showDetails = !showDetails;
   drawnSignature.clear();  // draw again on the next loop
-}
-
-lv_obj_t* localButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb) {
-  lv_obj_t* btn = lv_btn_create(parent);
-  if (buttonStyle != nullptr) lv_obj_add_style(btn, buttonStyle, 0);
-  lv_obj_t* l = lv_label_create(btn);
-  lv_label_set_text(l, text);
-  lv_obj_center(l);
-  lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, nullptr);
-  return btn;
 }
 
 std::string colourName(const std::string& hex) {
@@ -481,10 +513,21 @@ void drawSettings(lv_obj_t* c) {
   lv_obj_t* r3 = row(c);
   button(r3, (std::string(LV_SYMBOL_WIFI " ") + t(T::settings_network)).c_str(), Act::open_portal);
   button(r3, (std::string(LV_SYMBOL_REFRESH " ") + t(T::settings_restart)).c_str(), Act::restart);
+  localButton(r3, (std::string(LV_SYMBOL_LIST " ") + t(T::settings_about)).c_str(), openAbout);
   if (status.portal) {
     label(c, fmt(T::setup_portal, status.apName), &pss_font_16, kAccentText);
     label(c, fmt(T::setup_portal_pass, status.apPass), &pss_font_16, kAccentText);
   }
+}
+
+void drawAbout(lv_obj_t* c) {
+  label(c, "PCL Spool Station", &pss_font_28);
+  lv_obj_t* version = label(c, fmt(T::about_version, status.version), &pss_font_20, kMuted);
+  lv_obj_add_flag(version, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(version, tapVersion, LV_EVENT_CLICKED, nullptr);
+  label(c, t(T::about_76cb), &pss_font_20);
+  label(c, t(T::about_prusa), &pss_font_20);
+  label(c, t(T::about_independent), &pss_font_16, kMuted);
 }
 
 void drawSetup(lv_obj_t* c) {
@@ -566,7 +609,7 @@ std::string signature() {
                   std::to_string(view.inStock) + std::to_string(view.materials.size()) +
                   std::to_string(view.spools.size()) + std::to_string(view.printers.size()) + "|" +
                   std::to_string(static_cast<int>(view.pairing)) + status.pairCode + status.tlsSeen +
-                  (showDetails ? "|d" : "");
+                  (showDetails ? "|d" : "") + (showAbout ? "|a" : "");
   if (view.spool) {
     s += "|" + std::to_string(view.spool->id) + formatGrams(view.spool->remainingG) + view.spool->tool +
          std::to_string(view.spool->tagged);
@@ -584,7 +627,9 @@ void redraw() {
   // The setup screen stands in for home and pairing while there is no server yet.
   const bool setup = !status.wifi && status.portal && status.server.empty() &&
                      (view.screen == Screen::home || view.screen == Screen::pairing);
-  const char* title = titleOf(view.screen);
+  // The About page lives only on the settings screen.
+  if (view.screen != Screen::settings) showAbout = false;
+  const char* title = showAbout ? t(T::settings_about) : titleOf(view.screen);
   topBar(setup ? t(T::setup_title)
                : title != nullptr ? title
                                   : (view.stationName.empty() ? t(T::home_title) : view.stationName.c_str()),
@@ -607,7 +652,13 @@ void redraw() {
       case Screen::slots: drawSlots(c); break;
       case Screen::empty_weight: drawEmptyWeight(c); break;
       case Screen::writing: drawWriting(c); break;
-      case Screen::settings: drawSettings(c); break;
+      case Screen::settings:
+        if (showAbout) {
+          drawAbout(c);
+        } else {
+          drawSettings(c);
+        }
+        break;
       case Screen::look: drawLook(c); break;
       case Screen::setup: drawSetup(c); break;
       case Screen::pairing: drawPairing(c); break;
@@ -678,8 +729,11 @@ void uiBegin() {
 }
 
 void uiLoop() {
-  if (snapshot(seen, view, status)) {
-    seen = view.revision;
+  const bool fresh = snapshot(seen, view, status);
+  if (fresh) seen = view.revision;
+  // A switch of the screen's own (details, About) clears drawnSignature
+  // from its callback; the redraw happens here, outside the callback.
+  if (fresh || drawnSignature.empty()) {
     const std::string sig = signature();
     if (sig != drawnSignature) {
       drawnSignature = sig;

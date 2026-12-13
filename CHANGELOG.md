@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 - Station: a boot screen with the project's picture, a spool on a scale and the name. The scale's display counts from 0 to 100 g as the start goes on (display, scale, NFC, files, Wi-Fi, server) and the spool fills with it, so a start that hangs shows where.
 - Station: a screen saver. After five minutes without a touch, a weight change or a tag, the boot picture with the weight on the scale's display, dimmed and moved by a pixel or two every few seconds; 15 seconds later the backlight goes off. A touch, a weight or a tag wakes the screen; the waking touch presses nothing.
+- Station: Settings → About names the version and thanks 76cb for OpenTag Station, whose hardware design and 3D model the station is built from, and Josef Prusa and Prusa Research for building Prusa Connect Local and OpenPrintTag in the open. Seven taps on the version play the boot animation.
 - Station: "Details" on a spool shows manufacturer, material, colour, full and empty spool weight.
 - Station: tare and calibration say whether they worked ("Calibrated: the scale now reads 500 g", or why not).
 - Screens in the README (English and German) and an animated boot screen (APNG), drawn by the simulator (`make docs`).
@@ -23,6 +24,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Station screen: the pairing screen offers the settings instead of a "back" that led to itself, and the setup screen stands in for it while no server is set.
 - Station screen: the busy spinner sits in the top bar instead of over the buttons.
 - Station screen: the top bar with the settings is shown again. Setting the theme removed the screen's column layout, so the content was drawn over the bar and an empty strip was left at the bottom. The layout is set again after every theme, the screen no longer scrolls, and the keyboard lies over the content instead of joining the column.
+- Station screen: switches the screen handles itself (details, About) show at once instead of with the next change from the worker.
 - Station screen: long texts really wrap now (setup, pairing, hints); in a column a label takes the full width, which LVGL needs to wrap it.
 - Station screen: the colour of a spool stays in front of its name; a long name wraps beside it.
 - Station screen: the keyboard no longer covers the field it types into; the content ends above it and the field scrolls into view (calibration).

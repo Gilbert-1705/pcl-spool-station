@@ -246,7 +246,43 @@ struct Scene {
   const char* name;
   std::function<void(View&, Status&)> set;
   bool keyboard = false;
+  const char* tap = nullptr;    // tap the button whose text ends so ("a|b": either), after drawing
+  const char* untap = nullptr;  // and this one after the picture, to leave the screen as it was
 };
+
+lv_obj_t* findButton(lv_obj_t* o, const char* tail);
+
+void tapButton(const char* tails) {
+  std::string all = tails;
+  std::size_t start = 0;
+  while (start <= all.size()) {
+    const std::size_t bar = all.find('|', start);
+    const std::string one = all.substr(start, bar == std::string::npos ? std::string::npos : bar - start);
+    if (lv_obj_t* b = findButton(lv_scr_act(), one.c_str())) {
+      lv_event_send(b, LV_EVENT_CLICKED, nullptr);
+      return;
+    }
+    if (bar == std::string::npos) break;
+    start = bar + 1;
+  }
+}
+
+// findButton finds the button whose label text ends with the given text.
+lv_obj_t* findButton(lv_obj_t* o, const char* tail) {
+  if (lv_obj_check_type(o, &lv_label_class)) {
+    const std::string text = lv_label_get_text(o);
+    const std::string end = tail;
+    lv_obj_t* parent = lv_obj_get_parent(o);
+    if (text.size() >= end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0 &&
+        lv_obj_check_type(parent, &lv_btn_class)) {
+      return parent;
+    }
+  }
+  for (std::uint32_t i = 0; i < lv_obj_get_child_cnt(o); ++i) {
+    if (lv_obj_t* b = findButton(lv_obj_get_child(o, i), tail)) return b;
+  }
+  return nullptr;
+}
 
 void base(View& v, Status& s) {
   v = View{};
@@ -302,6 +338,13 @@ const std::vector<Scene>& scenes() {
       {"settings", [](View& v, Status&) { v.screen = Screen::settings; }},
       {"settings-keyboard", [](View& v, Status&) { v.screen = Screen::settings; }, true},
       {"look", [](View& v, Status&) { v.screen = Screen::look; }},
+      {"about", [](View& v, Status&) { v.screen = Screen::settings; }, false, "About|Info"},
+      {"spool-details", [](View& v, Status&) {
+         v.screen = Screen::spool;
+         v.spool = spool(67, 640);
+         v.grossG = 890;
+         v.stable = true;
+       }, false, "Details", "Less|Weniger"},
   };
   return list;
 }
@@ -365,6 +408,10 @@ int main(int argc, char** argv) {
       scene.set(simView, simStatus);
       ++revision;
       settle();
+      if (scene.tap != nullptr) {
+        tapButton(scene.tap);
+        settle();
+      }
       if (scene.keyboard) {
         if (lv_obj_t* ta = findTextarea(lv_scr_act())) lv_event_send(ta, LV_EVENT_FOCUSED, nullptr);
         settle();
@@ -374,6 +421,10 @@ int main(int argc, char** argv) {
       const std::string path = dir + "/" + lang + "-" + scene.name + ".png";
       if (writePng(path)) {
         std::printf("%s\n", path.c_str());
+        if (scene.untap != nullptr) {
+          tapButton(scene.untap);
+          settle();
+        }
       } else {
         std::fprintf(stderr, "cannot write %s\n", path.c_str());
         ++failed;
