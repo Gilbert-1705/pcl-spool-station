@@ -75,7 +75,7 @@ The records live in the server's record store (`resources.db`). The manifest req
 
 - Prusa Connect Local is cloned at `CORE_COMMIT` (`v0.1.0-beta.3`) and refused unless it is `CORE_SHA` (`extension/Makefile`).
 - The page's dependencies are pinned in `extension/ui/pnpm-lock.yaml` (frozen installs, transitive dependencies only from the registry, new versions only after seven days).
-- The NFC library (STMicroelectronics/ELECHOUSE, licence SLA0052) is cloned at a fixed commit by `firmware/tools/fetch_nfc.py` and is not in the repository. PlatformIO libraries are pinned to versions in `firmware/platformio.ini`; PlatformIO itself is pinned in CI. The fonts are converted with `lv_font_conv@1.5.2` from LVGL v8.3.11's font files, fetched at build time.
+- The NFC library (STMicroelectronics/ELECHOUSE, licence SLA0052) is cloned at a fixed commit by `firmware/tools/fetch_nfc.py` and is not in the repository; the script applies `firmware/tools/st25r3916-i2c-no-irq.patch` (interrupt registers polled on I2C, the M5Stack Unit NFC has no interrupt line). PlatformIO libraries are pinned to versions in `firmware/platformio.ini`; PlatformIO itself is pinned in CI. The fonts are converted with `lv_font_conv@1.5.2` from LVGL v8.3.11's font files, fetched at build time.
 - GitHub Actions are pinned to commit SHAs. CI: tests and builds, Gitleaks, Trivy, Semgrep, CodeQL (Go, Actions), and a check that commit messages carry no session links.
 
 ## Open points

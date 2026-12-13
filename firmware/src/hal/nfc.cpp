@@ -1,5 +1,6 @@
 #include "hal/nfc.hpp"
 
+#include <Arduino.h>
 #include <Wire.h>
 #include <rfal_nfc.h>
 #include <rfal_nfcv.h>
@@ -33,9 +34,16 @@ bool NfcReader::begin() {
   Wire1.setTimeOut(50);
 
   Wire1.beginTransmission(board::nfc_addr);
-  if (Wire1.endTransmission() != 0) return false;
+  if (Wire1.endTransmission() != 0) {
+    Serial.println("[nfc] nothing answers at 0x50");
+    return false;
+  }
 
-  if (nfc.rfalNfcInitialize() != ERR_NONE) return false;
+  const ReturnCode init = nfc.rfalNfcInitialize();
+  if (init != ERR_NONE) {
+    Serial.printf("[nfc] driver start failed (%d)\n", static_cast<int>(init));
+    return false;
+  }
 
   discovery.compMode = RFAL_COMPLIANCE_MODE_NFC;
   discovery.techs2Find = static_cast<std::uint16_t>(RFAL_NFC_POLL_TECH_V);
@@ -45,7 +53,9 @@ bool NfcReader::begin() {
   discovery.ap2pBR = RFAL_BR_424;
   discovery.notifyCb = onState;
 
-  ready_ = nfc.rfalNfcDiscover(&discovery) == ERR_NONE;
+  const ReturnCode discover = nfc.rfalNfcDiscover(&discovery);
+  if (discover != ERR_NONE) Serial.printf("[nfc] discovery did not start (%d)\n", static_cast<int>(discover));
+  ready_ = discover == ERR_NONE;
   return ready_;
 }
 

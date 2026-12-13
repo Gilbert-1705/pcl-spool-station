@@ -15,6 +15,10 @@ This project builds on, but does not contain, the following works:
   firmware/.nfc, not part of this repository. A firmware image built from
   this repository contains them; whoever passes such an image on must follow
   SLA0052 (among other things, use with STMicroelectronics devices only).
+  firmware/tools/st25r3916-i2c-no-irq.patch modifies three of its files
+  after the checkout (polling the interrupt registers on I2C without an
+  interrupt line). The patch and the patched files are under SLA0052, not
+  under this repository's MIT licence.
 - LVGL (MIT), LovyanGFX (FreeBSD), Adafruit NAU7802 and BusIO (BSD),
   ArduinoJson (MIT): PlatformIO libraries, fetched at build time.
 - Montserrat (SIL Open Font License 1.1) and Font Awesome 5 Free (SIL Open
