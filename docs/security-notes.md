@@ -18,8 +18,16 @@ All routes are in `extension/openapi.json`. Device routes (`/device/v1/...`) are
 
 Known limits of this model (see "Open points"):
 
-- A station proves who it is only through the token. Any person who may operate the module can call the device routes with any station id (`st_` and 12 hex digits) and so act as that station: post its state, read the spool chosen for it on the page, change its language or skin. Spools are still read and changed only as far as Materials lets that person.
+- A station proves who it is with a pairing key (see "Pairing" below), on top of the token. Without the key nobody can post a station's state, read the spool chosen for it on the page, change its language or skin, or write tag links in its name. Routes that only read or change Materials as the person (materials, spools, printers, assign) need no key: Materials checks the person's rights there.
 - The page shows every station to every person who may view the module, with name, live weight, tag UID and the spool on it.
+
+### Pairing
+
+- The station makes a random 32-byte key once (`esp_fill_random`) and sends it, as 64 hex digits, in the JSON body of every request that names the station. PCL passes no custom request headers to a module, so the body is the only place; it is protected by TLS like the token.
+- The module stores only the key's SHA-256 under `pair/<id>`, with the time and the person who paired. The comparison is constant-time.
+- An unpaired station sends a 6-digit code it shows on its screen; the request is kept in memory for ten minutes. A person enters the code on the page. Five wrong codes drop the request and block pairing that station for ten minutes; the code guessed at is not taken again, the station shows a new one. That leaves an attacker five guesses per ten minutes against a million codes.
+- Only the person who paired a station can unpair it. A station that finds itself unpaired makes a new key before it asks again.
+- Station records of unpaired stations can still be created by anyone who operates the module (see "Open points").
 
 ### Inputs
 
@@ -33,6 +41,7 @@ Known limits of this model (see "Open points"):
 ### Stored data (module records)
 
 - `station/<id>`: name, language, skin, firmware string, first and last seen.
+- `pair/<id>`: SHA-256 of the station's key, when and by whom it was paired.
 - `tag/<uid>`: the spool a tag belongs to.
 - `empty/<spool>`: an empty-spool weight entered on the station.
 - `lang/<code>`, `skin/<id>`: uploaded files as checked and rewritten by the module.
@@ -52,7 +61,7 @@ Known limits of this model (see "Open points"):
 
 ### Stored data
 
-- NVS namespace `pss`: Wi-Fi name and password, server address, token, how the server is trusted (fingerprint, CA certificate, no-check flag), module namespace, language, skin, scale calibration. **Not encrypted** (no flash encryption): whoever has the station can read the token.
+- NVS namespace `pss`: Wi-Fi name and password, server address, token, pairing key, how the server is trusted (fingerprint, CA certificate, no-check flag), module namespace, language, skin, scale calibration. **Not encrypted** (no flash encryption): whoever has the station can read the token.
 - LittleFS on the `spiffs` partition: language and skin files from the extension, with their revision. Names are checked against the same patterns as above before a path is built; files over 64 KiB are not read.
 
 ### Parsing on the station
@@ -72,6 +81,7 @@ Known limits of this model (see "Open points"):
 |---|---|---|
 | "Do not check the certificate" can still be chosen | With it, a machine in the network that can redirect the station's traffic gets the token | Off by default; the portal and the README call it unsafe |
 | Token in NVS without flash encryption | Someone with the station in hand reads the token | Use a token for the station only, revoke it when lost; flash encryption later |
-| Any person who may operate the module can act as any station | Within an organization: change another station's state, prefs or read its selected spool; no access to spools beyond Materials' own checks | Pair each station with the module (a secret per station) |
+| Only the person who paired a station can unpair it | If that person's account is gone, the station cannot be unpaired from the page | Remove the module's `pair/<id>` record on the host (or the module's data) |
+| The pairing key is kept in NVS without flash encryption, like the token | Someone with the station in hand can read it and act as the station | Unpair the station on the page; it pairs again with a new key |
 | No limit on the number of station records | A person who may operate the module can fill the module's records | Limit stations per module, remove stations not seen for a long time |
 | Not tested on hardware or a live Prusa Connect Local | Behaviour on the device is unverified | Hardware test before the first release |

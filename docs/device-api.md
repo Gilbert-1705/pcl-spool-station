@@ -11,9 +11,36 @@ For a module installed from `github.com/gilbert-1705/pcl-spool-station` the
 namespace is `com.github.aux.gilbert-1705.pcl-spool-station`.
 
 Every request carries `Authorization: Bearer <token>`, a PCL API token of
-scope `operate`. Bodies are JSON, at most 1 MiB. Binary tag memory travels as
+scope `operate`. Every body that names a `station` also carries its `key`: 64
+lower-case hex digits the station made at random and keeps, paired once on
+the page (see Pairing). Bodies are JSON, at most 1 MiB. Binary tag memory travels as
 base64 (standard alphabet, padded). Errors are RFC 9457 problem+json with a
 stable `code` the station maps to a translated text.
+
+## Pairing
+
+A module gets no custom request headers from PCL, so the key travels in the
+JSON body, protected by TLS like the token. The extension stores only the
+key's SHA-256 (`pair/<station>`).
+
+1. A station that is not paired sends `hello` with its `key` and a 6-digit
+   `pair_code` it shows on its screen. The answer is `403
+   station/PAIRING_REQUIRED`; the request is kept for ten minutes.
+2. A person enters the code on the page (`POST /stations/{id}/pair`
+   `{"code":"482913"}`). The key's hash is stored, with the person and time.
+3. From then on every request that names the station must carry that key,
+   or it is answered `403 station/KEY_REFUSED`. A station not paired at all
+   gets `403 station/PAIRING_REQUIRED` on every route but `hello`.
+
+Five wrong codes block pairing that station for ten minutes
+(`429 station/PAIRING_LOCKED`); a `hello` with the code that was guessed at
+is answered with `params.new_code: true`, and the station shows a new code.
+`DELETE /stations/{id}/pair` unpairs; only the person who paired the station
+may. A station that finds itself unpaired makes a new key before it asks
+again, so a copy of the old key is worth nothing.
+
+Routes that only read or change Materials as the person (materials, spools,
+printers, assign) do not speak for a station and need no key.
 
 ## Station
 
@@ -22,7 +49,8 @@ stable `code` the station maps to a translated text.
 Sent after boot and after every reconnect.
 
 ```json
-{ "station": "st_3f9a0c11d2e4", "firmware": "0.2.0", "lang": "de", "skin": "prusa_pro",
+{ "station": "st_3f9a0c11d2e4", "key": "<64 hex digits>", "pair_code": "482913",
+  "firmware": "0.2.0", "lang": "de", "skin": "prusa_pro",
   "prefs_changed": false,
   "nfc": { "chip": "ST25R3916", "tag_types": ["iso15693"] } }
 ```
@@ -211,3 +239,10 @@ Answers the prefs as above; `station/UNKNOWN_ASSET` for an unknown code or id.
 | `station/MATERIALS_REFUSED` | 502 | Materials' own `title` is passed on in `detail` |
 | `station/UNKNOWN_ASSET` | 404 | no such language or skin |
 | `station/BAD_FILE` | 400 | (page only) an uploaded file cannot be used; `params.problems` lists the texts |
+| `station/PAIRING_REQUIRED` | 403 | not paired: show the code; `params.new_code` asks for a new one |
+| `station/KEY_REFUSED` | 403 | paired with another key: unpair on the page, or make a new key |
+| `station/WRONG_PAIRING_CODE` | 400 | (page only) the code is not the one on the station |
+| `station/PAIRING_LOCKED` | 429 | (page only) five wrong codes: blocked for ten minutes |
+| `station/NO_PAIRING` | 404 | (page only) the station is not asking to be paired, or not paired |
+| `station/ALREADY_PAIRED` | 409 | (page only) unpair first |
+| `station/NOT_YOUR_PAIRING` | 403 | (page only) only the person who paired it may unpair it |

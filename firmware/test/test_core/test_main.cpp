@@ -199,6 +199,8 @@ struct FakeBackend : Backend {
   bool emptyKnown = true;
   bool offline = false;
   bool untrusted = false;
+  std::string pairing;  // "" paired, else the problem code hello and state answer
+  bool newCode = false;
   std::optional<Selection> selection;
   std::optional<Prefs> prefs;
   Prefs held{"de", "", "prusa_pro", ""};
@@ -213,6 +215,7 @@ struct FakeBackend : Backend {
     calls.push_back("hello");
     if (offline) return Result<Hello>::fail(net());
     if (untrusted) return Result<Hello>::fail(Problem{"tls", "AB:CD", 0, -1});
+    if (!pairing.empty()) return Result<Hello>::fail(Problem{pairing, "", 403, -1, newCode});
     if (changed) {
       held.lang = lang;
       held.langRev = files.count("lang/" + lang) ? "r1" : "";
@@ -223,6 +226,7 @@ struct FakeBackend : Backend {
   Result<StateAnswer> state(float, bool, const std::string&, const std::string&, std::int64_t) override {
     ++states;
     if (offline) return Result<StateAnswer>::fail(net());
+    if (!pairing.empty()) return Result<StateAnswer>::fail(Problem{pairing, "", 403, -1});
     StateAnswer a{selection, prefs};
     selection.reset();
     return Result<StateAnswer>::ok(a);
@@ -534,6 +538,73 @@ void test_untrusted_server_says_why_once() {
   TEST_ASSERT_EQUAL(T::count_, f.view().message.key);
 }
 
+// ---- pairing ----
+
+void test_key_and_code() {
+  std::uint8_t random[32];
+  for (int i = 0; i < 32; ++i) random[i] = static_cast<std::uint8_t>(i * 8 + 1);
+  const std::string key = makeStationKey(random);
+  TEST_ASSERT_EQUAL(64, key.size());
+  TEST_ASSERT_EQUAL_STRING("0109", key.substr(0, 4).c_str());
+  TEST_ASSERT_TRUE(validStationKey(key));
+  TEST_ASSERT_FALSE(validStationKey(key.substr(1)));
+  TEST_ASSERT_FALSE(validStationKey(std::string(64, 'A')));
+  TEST_ASSERT_EQUAL_STRING("000042", makeCode(42).c_str());
+  TEST_ASSERT_EQUAL_STRING("999999", makeCode(1999999).c_str());
+  TEST_ASSERT_EQUAL_STRING("000000", makeCode(3000000).c_str());
+}
+
+void test_with_key() {
+  const std::string body = withKey("{\"station\":\"st_1\"}", "ab", "123456");
+  TEST_ASSERT_EQUAL_STRING("{\"station\":\"st_1\",\"key\":\"ab\",\"pair_code\":\"123456\"}", body.c_str());
+  TEST_ASSERT_EQUAL_STRING("{\"key\":\"ab\"}", withKey("{\"key\":\"old\"}", "ab", "").c_str());
+  TEST_ASSERT_EQUAL_STRING("", withKey("", "ab", "").c_str());
+  TEST_ASSERT_EQUAL_STRING("[1]", withKey("[1]", "ab", "").c_str());
+  const Problem p = parseProblem(403, "{\"code\":\"station/PAIRING_REQUIRED\",\"params\":{\"new_code\":true}}");
+  TEST_ASSERT_EQUAL_STRING("station/PAIRING_REQUIRED", p.code.c_str());
+  TEST_ASSERT_TRUE(p.newCode);
+}
+
+void test_pairing_screen_until_paired() {
+  FakeBackend b = makeBackend();
+  b.pairing = "station/PAIRING_REQUIRED";
+  b.newCode = true;
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  std::vector<std::pair<PairState, bool>> seen;
+  f.onPairing = [&](PairState s, bool n) { seen.emplace_back(s, n); };
+
+  TEST_ASSERT_FALSE(f.connect());
+  TEST_ASSERT_EQUAL(Screen::pairing, f.view().screen);
+  TEST_ASSERT_EQUAL(PairState::required, f.view().pairing);
+  TEST_ASSERT_FALSE(f.view().online);
+  TEST_ASSERT_EQUAL(T::count_, f.view().message.key);
+  TEST_ASSERT_EQUAL(1, seen.size());
+  TEST_ASSERT_TRUE(seen[0].first == PairState::required && seen[0].second);
+
+  f.home();
+  TEST_ASSERT_EQUAL(Screen::pairing, f.view().screen);
+
+  b.pairing.clear();
+  TEST_ASSERT_TRUE(f.connect());
+  TEST_ASSERT_EQUAL(Screen::home, f.view().screen);
+  TEST_ASSERT_EQUAL(PairState::paired, f.view().pairing);
+  TEST_ASSERT_TRUE(seen.back().first == PairState::paired);
+}
+
+void test_refused_key_while_working() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  TEST_ASSERT_TRUE(f.connect());
+  b.pairing = "station/KEY_REFUSED";
+  f.tick(1000, 100.0F, true);
+  f.tick(2500, 200.0F, true);
+  TEST_ASSERT_EQUAL(PairState::refused, f.view().pairing);
+  TEST_ASSERT_EQUAL(Screen::pairing, f.view().screen);
+  TEST_ASSERT_FALSE(f.view().online);
+}
+
 void test_new_spool_from_the_scale() {
   FakeBackend b = makeBackend();
   FakeTag tag;
@@ -695,6 +766,10 @@ int main(int, char**) {
   RUN_TEST(test_ca_pem);
   RUN_TEST(test_split_url);
   RUN_TEST(test_untrusted_server_says_why_once);
+  RUN_TEST(test_key_and_code);
+  RUN_TEST(test_with_key);
+  RUN_TEST(test_pairing_screen_until_paired);
+  RUN_TEST(test_refused_key_while_working);
   RUN_TEST(test_slot_and_take_out);
   RUN_TEST(test_state_posts_and_page_selection);
   RUN_TEST(test_back_and_home);

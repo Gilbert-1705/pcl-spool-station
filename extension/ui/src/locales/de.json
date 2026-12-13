@@ -52,5 +52,19 @@
   "looks.no_id": "Die Datei nennt keinen code (Sprache) und keine id (Farbschema).",
   "looks.not_json": "Die Datei ist kein JSON.",
   "error.station/UNKNOWN_ASSET": "Diese Sprache oder dieses Farbschema ist nicht bekannt.",
-  "error.station/BAD_FILE": "Die Datei ist so nicht verwendbar: {detail}"
+  "error.station/BAD_FILE": "Die Datei ist so nicht verwendbar: {detail}",
+  "pair.paired": "gekoppelt",
+  "pair.not_paired": "nicht gekoppelt",
+  "pair.enter": "Die Station zeigt einen Kopplungscode. Hier eingeben:",
+  "pair.code": "Kopplungscode",
+  "pair.pair": "Koppeln",
+  "pair.waiting": "Nicht gekoppelt. Auf die Station schauen: Sie zeigt einen Code, solange sie auf die Kopplung wartet.",
+  "pair.done": "{station} ist gekoppelt.",
+  "pair.unpair": "Entkoppeln",
+  "pair.unpair_confirm": "Diese Station entkoppeln? Sie arbeitet erst wieder, wenn sie mit dem Code auf ihrem Bildschirm neu gekoppelt ist.",
+  "error.station/WRONG_PAIRING_CODE": "Das ist nicht der Code auf der Station. Nach fünf falschen Codes zeigt sie einen neuen.",
+  "error.station/NO_PAIRING": "Die Station wartet nicht (mehr) auf eine Kopplung. Auf ihrem Bildschirm steht ein neuer Code.",
+  "error.station/ALREADY_PAIRED": "Die Station ist schon gekoppelt.",
+  "error.station/NOT_YOUR_PAIRING": "Nur die Person, die die Station gekoppelt hat, kann sie entkoppeln.",
+  "error.station/PAIRING_LOCKED": "Zu viele falsche Codes. Das Koppeln dieser Station ist für zehn Minuten gesperrt; danach zeigt sie einen neuen Code."
 }

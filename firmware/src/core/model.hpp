@@ -112,6 +112,7 @@ struct Problem {
   std::string detail;
   int status = 0;
   int block = -1;  // TAG_VERIFY_FAILED: the first block that differed
+  bool newCode = false;  // PAIRING_REQUIRED: the pairing code was guessed at, show a new one
 };
 
 template <typename T>
@@ -145,6 +146,17 @@ bool parseSpoolPage(const std::string& json, Page& out);
 bool parsePrinters(const std::string& json, std::vector<PrinterRow>& out);
 bool parsePlan(const std::string& json, Plan& out);
 Problem parseProblem(int status, const std::string& json);
+
+// withKey adds the station key to a JSON object body, and the pairing code
+// when one is given (hello while the station is not paired). Other bodies are
+// returned unchanged.
+std::string withKey(const std::string& body, const std::string& key, const std::string& pairCode);
+
+// makeStationKey writes 32 random bytes as 64 lower-case hex digits; makeCode
+// writes a random number below one million as 6 digits.
+std::string makeStationKey(const std::uint8_t random[32]);
+std::string makeCode(std::uint32_t random);
+bool validStationKey(const std::string& key);
 
 // helloBody sends the station's language and skin; changed says a person
 // chose them on the station while it was offline, so they win.

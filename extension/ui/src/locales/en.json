@@ -52,5 +52,19 @@
   "looks.no_id": "The file names no code (language) or id (look).",
   "looks.not_json": "The file is not JSON.",
   "error.station/UNKNOWN_ASSET": "This language or look is not known.",
-  "error.station/BAD_FILE": "The file cannot be used: {detail}"
+  "error.station/BAD_FILE": "The file cannot be used: {detail}",
+  "pair.paired": "paired",
+  "pair.not_paired": "not paired",
+  "pair.enter": "The station shows a pairing code. Enter it here:",
+  "pair.code": "Pairing code",
+  "pair.pair": "Pair",
+  "pair.waiting": "Not paired. Open the station: it shows a code while it waits to be paired.",
+  "pair.done": "{station} is paired.",
+  "pair.unpair": "Unpair",
+  "pair.unpair_confirm": "Unpair this station? It stops working until it is paired again with the code on its screen.",
+  "error.station/WRONG_PAIRING_CODE": "That is not the code on the station. After five wrong codes the station shows a new one.",
+  "error.station/NO_PAIRING": "The station is not waiting to be paired (any more). Look at its screen for a new code.",
+  "error.station/ALREADY_PAIRED": "The station is paired already.",
+  "error.station/NOT_YOUR_PAIRING": "Only the person who paired this station can unpair it.",
+  "error.station/PAIRING_LOCKED": "Too many wrong codes. Pairing this station is blocked for ten minutes; it will then show a new code."
 }

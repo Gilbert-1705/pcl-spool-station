@@ -18,7 +18,8 @@ import (
 )
 
 // Store is the key/value store the host keeps for the module. Keys are
-// "station/<id>", "tag/<uid>", "empty/<spool>", "lang/<code>" and "skin/<id>".
+// "station/<id>", "pair/<id>", "tag/<uid>", "empty/<spool>", "lang/<code>"
+// and "skin/<id>".
 type Store interface {
 	Get(ctx context.Context, key string) ([]byte, error)
 	Put(ctx context.Context, key string, value []byte) error
@@ -109,6 +110,8 @@ type Service struct {
 	live      map[string]*Live
 	selection map[string]Selection
 	plans     map[string]*plan
+	pendings  map[string]*pending
+	lockouts  map[string]lockout
 }
 
 // New builds a service.
@@ -125,6 +128,8 @@ func New(m *materials.Client, store Store, now func() time.Time) *Service {
 		live:      map[string]*Live{},
 		selection: map[string]Selection{},
 		plans:     map[string]*plan{},
+		pendings:  map[string]*pending{},
+		lockouts:  map[string]lockout{},
 	}
 }
 
@@ -237,6 +242,8 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /stations", s.pageStations)
 	mux.HandleFunc("PATCH /stations/{id}", s.pageRename)
 	mux.HandleFunc("POST /stations/{id}/select", s.pageSelect)
+	mux.HandleFunc("POST /stations/{id}/pair", s.pagePair)
+	mux.HandleFunc("DELETE /stations/{id}/pair", s.pageUnpair)
 	mux.HandleFunc("DELETE /stations/{id}/select", s.pageUnselect)
 	mux.HandleFunc("GET /assets", s.pageAssets)
 	mux.HandleFunc("GET /languages/{code}", s.pageGetLanguage)

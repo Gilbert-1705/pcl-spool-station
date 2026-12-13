@@ -1,6 +1,7 @@
 package station
 
 import (
+	"context"
 	"errors"
 	"math"
 	"net/http"
@@ -71,12 +72,15 @@ func Remaining(gross, full, empty float64) float64 {
 
 type helloIn struct {
 	Station  string `json:"station"`
+	Key      string `json:"key"`
 	Firmware string `json:"firmware"`
 	Lang     string `json:"lang"`
 	Skin     string `json:"skin"`
 	// PrefsChanged: a person chose the language or skin on the station while
 	// it was offline, so the station's choice wins over the stored one.
 	PrefsChanged bool `json:"prefs_changed"`
+	// PairCode is the code the station shows while it is not paired.
+	PairCode string `json:"pair_code"`
 }
 
 type helloOut struct {
@@ -93,8 +97,33 @@ func (s *Service) hello(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !validStation(in.Station) {
-		badRequest(w, "station must be st_ and 12 hex digits")
+	if !validStation(in.Station) || !stationKey.MatchString(in.Key) {
+		badRequest(w, "station must be st_ and 12 hex digits, key 64 lower-case hex digits")
+
+		return
+	}
+
+	// A paired station must show its key. One that is not paired yet asks to
+	// be, with the code on its screen; nothing else is answered until a
+	// person enters that code on the page.
+	if p, paired := s.pairing(r.Context(), in.Station); paired {
+		if !keyMatches(p, in.Key) {
+			problem(w, http.StatusForbidden, CodeKeyRefused, "The station key is not the paired one",
+				"Unpair the station on the page and pair it again.", nil)
+
+			return
+		}
+	} else {
+		if !pairCode.MatchString(in.PairCode) {
+			badRequest(w, "pair_code must be 6 digits while the station is not paired")
+
+			return
+		}
+
+		fresh := s.offerPairing(in.Station, in.Key, in.PairCode)
+		s.noteStation(r.Context(), in.Station, in.Firmware)
+		problem(w, http.StatusForbidden, CodePairingRequired, "The station is not paired",
+			"Enter the code the station shows on the page.", map[string]any{"new_code": !fresh})
 
 		return
 	}
@@ -143,6 +172,24 @@ func (s *Service) hello(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// noteStation keeps a record of a station that asks to be paired, so the
+// page lists it. Its prefs are left alone until it is paired.
+func (s *Service) noteStation(ctx context.Context, id, firmware string) {
+	now := s.now().UTC()
+
+	rec, err := s.record(ctx, id)
+	if err != nil {
+		rec = Record{ID: id, Name: "Spool station " + id[len(id)-4:], FirstSeen: now}
+	}
+
+	if len(firmware) > 40 || !utf8.ValidString(firmware) {
+		firmware = "?"
+	}
+
+	rec.Firmware, rec.LastSeen = firmware, now
+	_ = s.putJSON(ctx, "station/"+id, rec)
+}
+
 // liveOf returns the live entry of a station, made on first use. Hold s.mu.
 func (s *Service) liveOf(id string) *Live {
 	l, ok := s.live[id]
@@ -156,6 +203,7 @@ func (s *Service) liveOf(id string) *Live {
 
 type stateIn struct {
 	Station string  `json:"station"`
+	Key     string  `json:"key"`
 	GrossG  float64 `json:"gross_g"`
 	Stable  bool    `json:"stable"`
 	Tag     *struct {
@@ -171,9 +219,13 @@ func (s *Service) state(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !validStation(in.Station) || math.IsNaN(in.GrossG) || math.IsInf(in.GrossG, 0) {
-		badRequest(w, "station or gross_g out of range")
+	if math.IsNaN(in.GrossG) || math.IsInf(in.GrossG, 0) {
+		badRequest(w, "gross_g out of range")
 
+		return
+	}
+
+	if !s.authStation(w, r, in.Station, in.Key) {
 		return
 	}
 
@@ -387,6 +439,7 @@ func (s *Service) spoolByID(r *http.Request, id int64) (materials.Spool, error) 
 
 type weighIn struct {
 	Station string   `json:"station"`
+	Key     string   `json:"key"`
 	GrossG  float64  `json:"gross_g"`
 	EmptyG  *float64 `json:"empty_g"`
 }
@@ -399,6 +452,10 @@ func (s *Service) weigh(w http.ResponseWriter, r *http.Request) {
 
 	var in weighIn
 	if !decode(w, r, &in) {
+		return
+	}
+
+	if !s.authStation(w, r, in.Station, in.Key) {
 		return
 	}
 
@@ -466,6 +523,7 @@ func (s *Service) linkOfSpool(r *http.Request, id int64) (Link, bool) {
 
 type createIn struct {
 	Station  string  `json:"station"`
+	Key      string  `json:"key"`
 	Material string  `json:"material"`
 	GrossG   float64 `json:"gross_g"`
 	EmptyG   float64 `json:"empty_g"`
@@ -476,6 +534,10 @@ type createIn struct {
 func (s *Service) createSpool(w http.ResponseWriter, r *http.Request) {
 	var in createIn
 	if !decode(w, r, &in) {
+		return
+	}
+
+	if !s.authStation(w, r, in.Station, in.Key) {
 		return
 	}
 

@@ -24,6 +24,13 @@ const (
 	CodeUnknownStation      = "station/UNKNOWN_STATION"
 	CodeUnknownAsset        = "station/UNKNOWN_ASSET"
 	CodeBadFile             = "station/BAD_FILE"
+	CodePairingRequired     = "station/PAIRING_REQUIRED"
+	CodeKeyRefused          = "station/KEY_REFUSED"
+	CodeAlreadyPaired       = "station/ALREADY_PAIRED"
+	CodeNoPairing           = "station/NO_PAIRING"
+	CodeWrongPairingCode    = "station/WRONG_PAIRING_CODE"
+	CodeNotYourPairing      = "station/NOT_YOUR_PAIRING"
+	CodePairingLocked       = "station/PAIRING_LOCKED"
 )
 
 // Problem is an RFC 9457 problem+json body.

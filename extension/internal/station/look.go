@@ -236,6 +236,7 @@ func (s *Service) deviceSkin(w http.ResponseWriter, r *http.Request) {
 
 type prefsIn struct {
 	Station string  `json:"station"`
+	Key     string  `json:"key"`
 	Lang    *string `json:"lang"`
 	Skin    *string `json:"skin"`
 }
@@ -266,6 +267,10 @@ var errUnknownAsset = errors.New("station: unknown language or skin")
 func (s *Service) devicePrefs(w http.ResponseWriter, r *http.Request) {
 	var in prefsIn
 	if !decode(w, r, &in) {
+		return
+	}
+
+	if !s.authStation(w, r, in.Station, in.Key) {
 		return
 	}
 

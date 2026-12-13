@@ -15,6 +15,13 @@ class PclClient : public Backend {
   void configure(const std::string& server, const std::string& token, const std::string& module,
                  const std::string& station, const std::string& firmware, const TlsTrust& tls);
 
+  // setPairing sets the station key sent with every request that speaks for
+  // the station, and the code sent with hello while it is not paired.
+  void setPairing(const std::string& key, const std::string& code) {
+    key_ = key;
+    code_ = code;
+  }
+
   // seenFingerprint is the SHA-256 of the certificate the https server last
   // showed (AB:CD:...), or "" before the first https connection. The setup
   // shows it so it can be compared and pinned.
@@ -58,6 +65,8 @@ class PclClient : public Backend {
   std::string firmware_;
   TlsTrust tls_;
   std::string seen_;
+  std::string key_;
+  std::string code_;
 };
 
 }  // namespace pss

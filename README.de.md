@@ -63,7 +63,8 @@ Den Aufruf von `com.github.aux.prusa3d.materials` freigeben. Die Seite erscheint
    - **Zertifikat nicht prüfen**: verschlüsselt, aber jedes Zertifikat wird angenommen. Nur für ein Netz, dem man vertraut.
 
    Ohne eine dieser Angaben lehnt die Station `https://`-Server ab.
-5. Die leere Waage tarieren und unter Einstellungen mit einem bekannten Gewicht kalibrieren.
+5. Station koppeln: Sie zeigt einen 6-stelligen Code. In Prusa Connect die Seite „Spool station“ öffnen und den Code bei der Station mit „nicht gekoppelt“ eingeben. Ab dann kann nur diese Station mit dem Schlüssel, den sie erzeugt hat, als sie selbst auftreten; nach „Entkoppeln“ auf der Seite erzeugt sie einen neuen Schlüssel und zeigt einen neuen Code.
+6. Die leere Waage tarieren und unter Einstellungen mit einem bekannten Gewicht kalibrieren.
 
 Sprache und Aussehen lassen sich an der Station (Einstellungen → Sprache und Aussehen) oder je Station auf der Seite ändern.
 
@@ -71,6 +72,7 @@ Sprache und Aussehen lassen sich an der Station (Einstellungen → Sprache und A
 
 - Die Station spricht nur mit der eingetragenen Adresse von Prusa Connect Local und schickt den API-Token als Bearer-Token. Die Erweiterung baut keine Verbindungen außerhalb von Prusa Connect auf; sie ruft Materials über den Host auf, im Namen der Person, der der Token gehört.
 - Wo möglich `https://` als Serveradresse verwenden. Standardmäßig prüft die Station das Zertifikat des Servers gegen einen hinterlegten Fingerabdruck oder eine CA (siehe Einrichtung); es nicht zu prüfen, muss man ausdrücklich wählen. Bei `http://` geht der Token im Klartext durch das eigene Netz.
+- Jede Station wird einmal mit einem Code von ihrem Bildschirm gekoppelt. Sie weist sich mit einem zufälligen Schlüssel aus, den sie selbst erzeugt hat; die Erweiterung speichert nur dessen SHA-256. Anfragen, die ohne diesen Schlüssel für eine Station sprechen, werden abgelehnt. Entkoppeln kann nur die Person, die die Station gekoppelt hat.
 - Das Einrichtungs-WLAN ist mit WPA2 geschützt; das Passwort ist bei jedem Start neu und steht nur auf dem Bildschirm der Station.
 - Details für Prüfende: [docs/security-notes.md](docs/security-notes.md) (englisch). Schwachstellen melden: [SECURITY.md](SECURITY.md).
 

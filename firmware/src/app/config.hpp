@@ -16,6 +16,8 @@ struct Config {
   std::string server;  // http(s)://host[:port] of Prusa Connect Local
   std::string token;   // PCL API token, scope operate
   TlsTrust tls;        // how an https:// server is trusted
+  std::string stationKey;  // 64 hex digits, made on the station, never shown
+  bool paired = false;     // the server took stationKey at least once
   std::string module = "com.github.aux.gilbert-1705.pcl-spool-station";
   std::string lang = "en";  // language code; files beyond en/de live in the asset cache
   std::string skin = "prusa_pro";

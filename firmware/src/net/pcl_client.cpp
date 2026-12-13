@@ -23,6 +23,9 @@ PclClient::Answer PclClient::request(const char* method, const std::string& path
   if (WiFi.status() != WL_CONNECTED || base_.empty()) return a;
 
   const std::string url = base_ + path;
+  // Every body speaks for the station, so it carries the key (hello adds the
+  // pairing code itself; adding the key again changes nothing).
+  const std::string sent = withKey(body, key_, "");
   HTTPClient http;
   WiFiClient plain;
   WiFiClientSecure secure;
@@ -66,10 +69,10 @@ PclClient::Answer PclClient::request(const char* method, const std::string& path
   http.setReuse(false);
   http.addHeader("Authorization", ("Bearer " + token_).c_str());
   http.addHeader("Accept", "application/json");
-  if (!body.empty()) http.addHeader("Content-Type", "application/json");
+  if (!sent.empty()) http.addHeader("Content-Type", "application/json");
 
   const int status =
-      http.sendRequest(method, reinterpret_cast<std::uint8_t*>(const_cast<char*>(body.data())), body.size());
+      http.sendRequest(method, reinterpret_cast<std::uint8_t*>(const_cast<char*>(sent.data())), sent.size());
   if (status > 0) {
     a.status = status;
     a.body = std::string(http.getString().c_str());
@@ -95,7 +98,8 @@ Result<SpoolView> PclClient::spoolAnswer(const Answer& a) {
 }
 
 Result<Hello> PclClient::hello(const std::string& lang, const std::string& skin, bool prefsChanged) {
-  const Answer a = request("POST", "/device/v1/hello", helloBody(station_, firmware_, lang, skin, prefsChanged));
+  const Answer a = request("POST", "/device/v1/hello",
+                           withKey(helloBody(station_, firmware_, lang, skin, prefsChanged), key_, code_));
   Hello h;
   if (a.status != 200 || !parseHello(a.body, h)) return Result<Hello>::fail(problemOf(a));
   return Result<Hello>::ok(h);

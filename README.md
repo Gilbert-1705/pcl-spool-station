@@ -63,7 +63,8 @@ Approve its call to `com.github.aux.prusa3d.materials`. The page appears under E
    - **Do not check the certificate**: encrypted, but any certificate is accepted. Only for a network you trust.
 
    Without one of these the station refuses `https://` servers.
-5. Tare the empty scale and calibrate it with a known weight under Settings.
+5. Pair the station: it shows a 6-digit code. Open the page "Spool station" in Prusa Connect and enter the code at the station marked "not paired". From then on only this station, with the key it made, can speak as itself; after "Unpair" on the page it makes a new key and shows a new code.
+6. Tare the empty scale and calibrate it with a known weight under Settings.
 
 Language and look can be changed on the station (Settings → Language and look) or for each station on the page.
 
@@ -71,6 +72,7 @@ Language and look can be changed on the station (Settings → Language and look)
 
 - The station talks only to the Prusa Connect Local address you enter, with the API token as a bearer token. The extension makes no connections outside Prusa Connect; it calls Materials through the host, as the person the token belongs to.
 - Use `https://` for the server address where you can. By default the station checks the server's certificate against a pinned fingerprint or a CA (see the setup); not checking it is an option you have to choose. On `http://` the token travels in the clear on your network.
+- Each station is paired once with a code from its screen. It proves itself with a random key it made; the extension keeps only the key's SHA-256. Requests that speak for a station without its key are refused. Only the person who paired a station can unpair it.
 - The setup network is WPA2-protected with a password that is new at every start and shown only on the station's screen.
 - Details for reviewers: [docs/security-notes.md](docs/security-notes.md). Reporting vulnerabilities: [SECURITY.md](SECURITY.md).
 

@@ -24,6 +24,8 @@ Config loadConfig() {
   c.tls.ca = get(p, "tls_ca");
   if (!validCaPem(c.tls.ca)) c.tls.ca.clear();
   c.tls.insecure = p.getBool("tls_ins", false);
+  c.stationKey = get(p, "st_key");
+  c.paired = p.getBool("st_paired", false);
   // Up to 0.1.0 the language was a number: 0 English, 1 German.
   if (p.isKey("lang_code")) {
     c.lang = get(p, "lang_code", "en");
@@ -52,6 +54,8 @@ void saveConfig(const Config& c) {
   p.putString("tls_fp", c.tls.fingerprint.c_str());
   p.putString("tls_ca", c.tls.ca.c_str());
   p.putBool("tls_ins", c.tls.insecure);
+  p.putString("st_key", c.stationKey.c_str());
+  p.putBool("st_paired", c.paired);
   p.putString("lang_code", c.lang.c_str());
   p.putString("skin", c.skin.c_str());
   p.putBool("prefs_pend", c.prefsPending);

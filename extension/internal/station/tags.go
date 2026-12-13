@@ -34,6 +34,7 @@ type TagView struct {
 
 type tagIn struct {
 	Station string `json:"station"`
+	Key     string `json:"key"`
 	UID     string `json:"uid"`
 	Memory  string `json:"memory"`
 	Spool   int64  `json:"spool"`
@@ -63,6 +64,10 @@ func memory(w http.ResponseWriter, in tagIn) ([]byte, string, bool) {
 func (s *Service) readTag(w http.ResponseWriter, r *http.Request) {
 	var in tagIn
 	if !decode(w, r, &in) {
+		return
+	}
+
+	if !s.authStation(w, r, in.Station, in.Key) {
 		return
 	}
 
@@ -247,6 +252,10 @@ func (s *Service) planTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.authStation(w, r, in.Station, in.Key) {
+		return
+	}
+
 	mem, uid, ok := memory(w, in)
 	if !ok {
 		return
@@ -335,6 +344,10 @@ func (s *Service) dropExpiredPlans() {
 func (s *Service) confirmTag(w http.ResponseWriter, r *http.Request) {
 	var in tagIn
 	if !decode(w, r, &in) {
+		return
+	}
+
+	if !s.authStation(w, r, in.Station, in.Key) {
 		return
 	}
 

@@ -13,7 +13,7 @@
       "post": {
         "operationId": "deviceHello",
         "summary": "Station hello",
-        "description": "A station introduces itself after boot and after every reconnect. The answer carries its name, language and the empty spool presets.",
+        "description": "A station introduces itself after boot and after every reconnect, with its key. An unpaired station also sends the code it shows and is answered station/PAIRING_REQUIRED until a person enters that code on the page.",
         "responses": {
           "200": {
             "description": "JSON, see docs/device-api.md"
@@ -698,6 +698,64 @@
         "responses": {
           "204": {
             "description": "Deleted"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/stations/{id}/pair": {
+      "post": {
+        "operationId": "pageStationPair",
+        "summary": "Pair a station",
+        "description": "Confirms the pairing request of a station with the 6-digit code its screen shows. Five wrong codes block pairing that station for ten minutes.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "pageStationUnpair",
+        "summary": "Unpair a station",
+        "description": "Removes the stored key hash. Only the person who paired the station may.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
           },
           "default": {
             "description": "problem+json with a station/* code"
