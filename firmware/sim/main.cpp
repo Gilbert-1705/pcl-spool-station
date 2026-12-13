@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <string>
 #include <vector>
@@ -252,11 +253,36 @@ struct Scene {
 };
 
 lv_obj_t* findClickableLabel(lv_obj_t* o) {
-  if (lv_obj_check_type(o, &lv_label_class) && lv_obj_has_flag(o, LV_OBJ_FLAG_CLICKABLE)) return o;
+  if (lv_obj_check_type(o, &lv_label_class) && std::string(lv_label_get_text(o)) == "Version") {
+    lv_obj_t* up = lv_obj_get_parent(o);
+    if (lv_obj_has_flag(up, LV_OBJ_FLAG_CLICKABLE)) return up;
+  }
   for (std::uint32_t i = 0; i < lv_obj_get_child_cnt(o); ++i) {
     if (lv_obj_t* l = findClickableLabel(lv_obj_get_child(o, i))) return l;
   }
   return nullptr;
+}
+
+void dumpTree(lv_obj_t* o, int d) {
+  lv_area_t a;
+  lv_obj_get_coords(o, &a);
+  std::printf("%*s%s %d,%d %dx%d %s\n", d * 2, "", lv_obj_check_type(o, &lv_label_class) ? "label" : "obj", a.x1, a.y1,
+              a.x2 - a.x1 + 1, a.y2 - a.y1 + 1,
+              lv_obj_check_type(o, &lv_label_class) ? lv_label_get_text(o) : "");
+  for (std::uint32_t i = 0; i < lv_obj_get_child_cnt(o); ++i) dumpTree(lv_obj_get_child(o, i), d + 1);
+}
+
+// scrollSpool scrolls the spool's information, as a finger would.
+lv_obj_t* findScrollable(lv_obj_t* o) {
+  if (lv_obj_has_flag(o, LV_OBJ_FLAG_SCROLLABLE) && lv_obj_get_scroll_bottom(o) > 0) return o;
+  for (std::uint32_t i = 0; i < lv_obj_get_child_cnt(o); ++i) {
+    if (lv_obj_t* f = findScrollable(lv_obj_get_child(o, i))) return f;
+  }
+  return nullptr;
+}
+
+void scrollSpool(int y) {
+  if (lv_obj_t* area = findScrollable(lv_scr_act())) lv_obj_scroll_to_y(area, y, LV_ANIM_OFF);
 }
 
 // sevenTaps taps the station's line in the settings seven times and lets the
@@ -276,7 +302,23 @@ void sevenTaps() {
 
 lv_obj_t* findButton(lv_obj_t* o, const char* tail);
 
-void tapButton(const char* tails) {
+void tapOne(const char* tails);
+void settle();
+
+// tapButton taps one button, or several in turn ("a>b").
+void tapButton(const char* seq) {
+  std::string all = seq;
+  std::size_t start = 0;
+  while (true) {
+    const std::size_t gt = all.find('>', start);
+    tapOne(all.substr(start, gt == std::string::npos ? std::string::npos : gt - start).c_str());
+    settle();
+    if (gt == std::string::npos) break;
+    start = gt + 1;
+  }
+}
+
+void tapOne(const char* tails) {
   std::string all = tails;
   std::size_t start = 0;
   while (start <= all.size()) {
@@ -296,10 +338,11 @@ lv_obj_t* findButton(lv_obj_t* o, const char* tail) {
   if (lv_obj_check_type(o, &lv_label_class)) {
     const std::string text = lv_label_get_text(o);
     const std::string end = tail;
-    lv_obj_t* parent = lv_obj_get_parent(o);
-    if (text.size() >= end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0 &&
-        lv_obj_check_type(parent, &lv_btn_class)) {
-      return parent;
+    if (text.find(end) != std::string::npos) {
+      // The label may sit in a column inside the button (cards).
+      for (lv_obj_t* up = lv_obj_get_parent(o); up != nullptr; up = lv_obj_get_parent(up)) {
+        if (lv_obj_check_type(up, &lv_btn_class)) return up;
+      }
     }
   }
   for (std::uint32_t i = 0; i < lv_obj_get_child_cnt(o); ++i) {
@@ -325,6 +368,12 @@ void base(View& v, Status& s) {
 }
 
 const std::vector<Scene>& scenes() {
+  auto spoolScene = [](View& v, Status&) {
+    v.screen = Screen::spool;
+    v.spool = spool(67, 640);
+    v.grossG = 890;
+    v.stable = true;
+  };
   static const std::vector<Scene> list = {
       {"setup",
        [](View& v, Status& s) {
@@ -340,40 +389,74 @@ const std::vector<Scene>& scenes() {
          s.pairCode = "123456";
        }},
       {"home", [](View&, Status&) {}},
-      {"settings-auto", [](View& v, Status& s) {
-         v.screen = Screen::settings;
-         s.autoBook = true;
-       }},
+      {"home-measuring", [](View& v, Status&) { v.grossG = 412; v.stable = false; }},
       {"home-no-scale", [](View&, Status& s) { s.scale = false; }},
       {"home-offline",
        [](View& v, Status&) {
          v.online = false;
          v.message = Message{T::err_network, "192.0.2.10:443, no connection", true};
        }},
-      {"spool",
+      {"home-saved", [](View& v, Status&) { v.message = Message{T::spool_booked, "640", false}; }},
+      {"materials",
        [](View& v, Status&) {
-         v.screen = Screen::spool;
-         v.spool = spool(67, 640);
-         v.grossG = 890;
-         v.stable = true;
+         v.screen = Screen::materials;
+         v.materials = {{"m1", "PETG Black", "Example", "PETG", "#1A1A1AFF", 4},
+                        {"m2", "PLA Signal Orange", "Example", "PLA", "#FF7A1AFF", 2},
+                        {"m3", "PLA Galaxy Silver", "Sample", "PLA", "#B8BCC2FF", 1},
+                        {"m4", "ASA White", "Sample", "ASA", "#F4F5F7FF", 0}};
        }},
       {"spools",
        [](View& v, Status&) {
          v.screen = Screen::spools;
+         v.material = MaterialRow{"m1", "PETG Black", "Example", "PETG", "#1A1A1AFF", 4};
          for (int i = 0; i < 4; ++i) v.spools.push_back(spool(67 + i, 1000 - 120.0F * i));
+         v.spools[1].tagged = true;
+         v.spools[2].toolPrinter = "Printer A";
+         v.spools[2].tool = "0.1";
+         v.spool = v.spools[0];
+       }},
+      {"spool", spoolScene},
+      {"spool-scrolled", spoolScene, false, nullptr, nullptr, [] { scrollSpool(110); }},
+      {"spool-end", spoolScene, false, nullptr, nullptr, [] { scrollSpool(400); }},
+      {"spool-book", spoolScene, false, "Save|Speichern"},
+      {"slots",
+       [](View& v, Status&) {
+         v.screen = Screen::slots;
+         v.spool = spool(67, 640);
+         v.spool->toolPrinter = "Printer A";
+         v.spool->tool = "0.1";
+         PrinterRow a;
+         a.id = "a";
+         a.name = "Printer A";
+         for (int i = 0; i < 5; ++i) {
+           ToolRow t;
+           t.id = "0." + std::to_string(i);
+           t.label = "Slot 0." + std::to_string(i);
+           if (i == 1) { t.spoolId = 67; t.color = "#1A1A1AFF"; }
+           if (i == 2) { t.spoolId = 12; t.color = "#FF7A1AFF"; }
+           a.tools.push_back(t);
+         }
+         v.printers = {a};
        }},
       {"empty-weight", [](View& v, Status&) { v.screen = Screen::empty_weight; }},
       {"settings", [](View& v, Status&) { v.screen = Screen::settings; }},
-      {"calibrate", [](View& v, Status&) { v.screen = Screen::settings; }, false, "Calibrate|Kalibrieren"},
-      {"calibrate-keyboard", [](View& v, Status&) { v.screen = Screen::settings; }, true, "Calibrate|Kalibrieren"},
+      {"settings-scale", [](View& v, Status&) { v.screen = Screen::settings; }, false, "Scale|Waage"},
+      {"settings-saving", [](View& v, Status& s) { v.screen = Screen::settings; s.autoBook = true; }, false, "Saving|Speicherung"},
+      {"settings-display", [](View& v, Status&) { v.screen = Screen::settings; }, false, "Screen|Anzeige"},
+      {"settings-connection", [](View& v, Status& s) { v.screen = Screen::settings; s.tlsSeen = "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01"; }, false, "Connection|Verbindung"},
+      {"settings-system", [](View& v, Status&) { v.screen = Screen::settings; }, false, "System"},
+      {"settings-restart", [](View& v, Status&) { v.screen = Screen::settings; }, false, "System>Restart|Neu starten"},
+      {"calibrate-1", [](View& v, Status&) { v.screen = Screen::settings; }, false, "Scale|Waage>Calibrate scale|Waage kalibrieren"},
+      {"calibrate-2", [](View& v, Status&) { v.screen = Screen::settings; }, false, "Scale|Waage>Calibrate scale|Waage kalibrieren>Next|Weiter"},
+      {"calibrate-keyboard", [](View& v, Status&) { v.screen = Screen::settings; }, true, "Scale|Waage>Calibrate scale|Waage kalibrieren>Next|Weiter"},
+      {"calibrate-done", [](View& v, Status&) { v.screen = Screen::settings; v.grossG = 500; v.stable = true; }, false,
+       "Scale|Waage>Calibrate scale|Waage kalibrieren>Next|Weiter", nullptr,
+       [] {
+         simView.message = Message{T::settings_calibrated, "500", false};
+         ++revision;
+       }},
       {"look", [](View& v, Status&) { v.screen = Screen::look; }},
-      {"about", [](View& v, Status&) { v.screen = Screen::settings; }, false, nullptr, nullptr, sevenTaps},
-      {"spool-details", [](View& v, Status&) {
-         v.screen = Screen::spool;
-         v.spool = spool(67, 640);
-         v.grossG = 890;
-         v.stable = true;
-       }, false, "Details", "Details"},
+      {"about", [](View& v, Status&) { v.screen = Screen::settings; }, false, "System", nullptr, sevenTaps},
   };
   return list;
 }
@@ -432,6 +515,11 @@ int main(int argc, char** argv) {
   }
   for (const char* lang : {"en", "de"}) {
     for (const Scene& scene : scenes()) {
+      // Home first, so a page of the screen's own from the scene before ends.
+      base(simView, simStatus);
+      simView.texts = Catalog::builtin(lang);
+      ++revision;
+      settle();
       base(simView, simStatus);
       simView.texts = Catalog::builtin(lang);
       scene.set(simView, simStatus);
@@ -451,6 +539,7 @@ int main(int argc, char** argv) {
       }
       lv_obj_invalidate(lv_scr_act());
       settle();
+      if (std::getenv("SIM_TREE") != nullptr && std::string(scene.name) == std::getenv("SIM_TREE")) dumpTree(lv_scr_act(), 0);
       const std::string path = dir + "/" + lang + "-" + scene.name + ".png";
       if (writePng(path)) {
         std::printf("%s\n", path.c_str());

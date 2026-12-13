@@ -9,6 +9,7 @@
 #include <freertos/queue.h>
 #include <freertos/semphr.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -89,6 +90,8 @@ void publish() {
   status.portal = portalActive();
   status.flipped = config.flipped;
   status.autoBook = config.autoBook;
+  status.calibrated = scale.calibration().countsPerGram != Calibration{}.countsPerGram;
+  status.brightness = config.brightness;
   status.tlsSeen = client.seenFingerprint();
   ++sharedRevision;
   xSemaphoreGive(lock);
@@ -174,6 +177,11 @@ void handle(const Action& a) {
       } else {
         f.say(T::settings_calibrate_refused, "", true);
       }
+      break;
+    case Act::set_brightness:
+      config.brightness = static_cast<std::uint8_t>(std::max(20, std::min(255, a.a)));
+      saveConfig(config);
+      displaySetBrightness(config.brightness);
       break;
     case Act::toggle_auto_book:
       config.autoBook = !config.autoBook;
