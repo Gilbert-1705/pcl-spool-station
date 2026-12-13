@@ -58,6 +58,7 @@ void publish() {
   status.scale = scale.present();
   status.portal = portalActive();
   status.flipped = config.flipped;
+  status.tlsSeen = client.seenFingerprint();
   ++sharedRevision;
   xSemaphoreGive(lock);
 }
@@ -66,6 +67,8 @@ void restartSoon() {
   delay(500);
   ESP.restart();
 }
+
+std::string seenFingerprint() { return client.seenFingerprint(); }
 
 void portalSaved(const Config& c) {
   Config merged = c;
@@ -119,7 +122,7 @@ void handle(const Action& a) {
       saveConfig(config);
       break;
     case Act::open_portal:
-      if (!portalActive()) portalStart(config, status.apName, status.apPass, portalSaved);
+      if (!portalActive()) portalStart(config, status.apName, status.apPass, portalSaved, seenFingerprint);
       break;
     case Act::restart: restartSoon(); break;
   }
@@ -220,7 +223,7 @@ void appStart() {
   status.scale = scale.begin(config.cal);
   status.nfc = reader.begin();
 
-  client.configure(config.server, config.token, config.module, status.stationId, PSS_VERSION);
+  client.configure(config.server, config.token, config.module, status.stationId, PSS_VERSION, config.tls);
   assets.begin();
   flow = new Flow(client, reader, assets);
   flow->onPrefs = [](const std::string& lang, const std::string& skin, bool pending) {
@@ -238,7 +241,7 @@ void appStart() {
     WiFi.setHostname(status.apName.c_str());
     WiFi.begin(config.wifiSsid.c_str(), config.wifiPass.c_str());
   } else {
-    portalStart(config, status.apName, status.apPass, portalSaved);
+    portalStart(config, status.apName, status.apPass, portalSaved, seenFingerprint);
   }
 
   publish();

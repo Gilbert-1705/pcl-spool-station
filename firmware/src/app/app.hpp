@@ -59,6 +59,7 @@ struct Status {
   std::string apName;
   std::string apPass;  // WPA2 password of the setup network, new at every start
   std::string version;
+  std::string tlsSeen;  // fingerprint of the https server's certificate, AB:CD:...
 };
 
 void appStart();

@@ -1,0 +1,47 @@
+// How the station trusts the server behind an https:// address. Pure helpers,
+// so they are tested natively; the connection itself is in net/pcl_client.
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+namespace pss {
+
+// TlsTrust is what the setup stores. With none of the three set, an https
+// server is refused (and its fingerprint shown, so it can be pinned).
+struct TlsTrust {
+  std::string fingerprint;  // SHA-256 of the server certificate, 64 lowercase hex digits
+  std::string ca;           // a CA certificate in PEM that signed the server certificate
+  bool insecure = false;    // accept any certificate (encrypted, but not checked)
+};
+
+constexpr std::size_t kMaxCaPem = 3000;
+
+// normalizeFingerprint accepts 64 hex digits with or without colons or
+// spaces, in either case. It returns them as lowercase hex, or "" when the
+// input is not a SHA-256 fingerprint.
+std::string normalizeFingerprint(const std::string& in);
+
+// formatFingerprint writes 32 bytes as AB:CD:... (uppercase, with colons),
+// the way browsers show it.
+std::string formatFingerprint(const std::uint8_t sha256[32]);
+
+// sameFingerprint compares a normalized fingerprint with 32 bytes.
+bool sameFingerprint(const std::string& normalized, const std::uint8_t sha256[32]);
+
+// validCaPem reports whether s looks like one or more PEM certificates and
+// fits the store.
+bool validCaPem(const std::string& s);
+
+// Endpoint is the host and port of an http(s) URL.
+struct Endpoint {
+  std::string host;
+  std::uint16_t port = 0;
+  bool https = false;
+};
+
+// splitUrl reads scheme, host and port of url ("https://host[:port]/...").
+// Bracketed IPv6 hosts are refused.
+bool splitUrl(const std::string& url, Endpoint& out);
+
+}  // namespace pss

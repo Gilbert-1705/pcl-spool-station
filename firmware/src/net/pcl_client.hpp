@@ -4,6 +4,7 @@
 #include <string>
 
 #include "core/flow.hpp"
+#include "core/tls.hpp"
 
 namespace pss {
 
@@ -12,7 +13,12 @@ class PclClient : public Backend {
   // server: http(s)://host[:port]; module: the namespace the extension is
   // mounted under.
   void configure(const std::string& server, const std::string& token, const std::string& module,
-                 const std::string& station, const std::string& firmware);
+                 const std::string& station, const std::string& firmware, const TlsTrust& tls);
+
+  // seenFingerprint is the SHA-256 of the certificate the https server last
+  // showed (AB:CD:...), or "" before the first https connection. The setup
+  // shows it so it can be compared and pinned.
+  const std::string& seenFingerprint() const { return seen_; }
 
   Result<Hello> hello(const std::string& lang, const std::string& skin, bool prefsChanged) override;
   Result<StateAnswer> state(float grossG, bool stable, const std::string& tagUid, const std::string& screen,
@@ -37,18 +43,21 @@ class PclClient : public Backend {
  private:
   struct Answer {
     int status = 0;  // 0: no answer
+    bool tls = false;  // the server's certificate was not trusted
     std::string body;
   };
 
   Answer request(const char* method, const std::string& path, const std::string& body);
   Result<SpoolView> spoolAnswer(const Answer& a);
   Result<std::string> file(const std::string& path);
-  static Problem problemOf(const Answer& a);
+  Problem problemOf(const Answer& a) const;
 
   std::string base_;
   std::string token_;
   std::string station_;
   std::string firmware_;
+  TlsTrust tls_;
+  std::string seen_;
 };
 
 }  // namespace pss

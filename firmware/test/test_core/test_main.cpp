@@ -1,6 +1,7 @@
 // Native tests of the station's logic: no hardware, no network.
 #include <unity.h>
 
+#include <cctype>
 #include <map>
 
 #include "core/codec.hpp"
@@ -9,6 +10,7 @@
 #include "core/model.hpp"
 #include "core/scale_filter.hpp"
 #include "core/skin.hpp"
+#include "core/tls.hpp"
 
 using namespace pss;
 
@@ -196,6 +198,7 @@ struct FakeBackend : Backend {
   std::map<std::int64_t, SpoolView> spoolsById;
   bool emptyKnown = true;
   bool offline = false;
+  bool untrusted = false;
   std::optional<Selection> selection;
   std::optional<Prefs> prefs;
   Prefs held{"de", "", "prusa_pro", ""};
@@ -209,6 +212,7 @@ struct FakeBackend : Backend {
   Result<Hello> hello(const std::string& lang, const std::string& skin, bool changed) override {
     calls.push_back("hello");
     if (offline) return Result<Hello>::fail(net());
+    if (untrusted) return Result<Hello>::fail(Problem{"tls", "AB:CD", 0, -1});
     if (changed) {
       held.lang = lang;
       held.langRev = files.count("lang/" + lang) ? "r1" : "";
@@ -462,6 +466,74 @@ void test_write_gives_up_after_three_tries() {
   TEST_ASSERT_TRUE(b.confirmed.empty());
 }
 
+// ---- tls ----
+
+void test_fingerprint_forms() {
+  const std::string hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+  TEST_ASSERT_EQUAL_STRING(hex.c_str(), normalizeFingerprint(hex).c_str());
+  std::string colons;
+  for (std::size_t i = 0; i < hex.size(); i += 2) colons += (i ? ":" : "") + hex.substr(i, 2);
+  for (char& c : colons) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  TEST_ASSERT_EQUAL_STRING(hex.c_str(), normalizeFingerprint(colons).c_str());
+  TEST_ASSERT_EQUAL_STRING("", normalizeFingerprint(hex.substr(2)).c_str());
+  TEST_ASSERT_EQUAL_STRING("", normalizeFingerprint(hex + "00").c_str());
+  TEST_ASSERT_EQUAL_STRING("", normalizeFingerprint("g" + hex.substr(1)).c_str());
+  TEST_ASSERT_EQUAL_STRING("", normalizeFingerprint("").c_str());
+
+  std::uint8_t bytes[32];
+  for (int i = 0; i < 32; ++i) bytes[i] = static_cast<std::uint8_t>(i % 2 ? 0xEF : 0x01);
+  const std::string shown = formatFingerprint(bytes);
+  TEST_ASSERT_EQUAL(95, shown.size());
+  TEST_ASSERT_EQUAL_STRING("01:EF:01", shown.substr(0, 8).c_str());
+  TEST_ASSERT_TRUE(sameFingerprint(normalizeFingerprint(shown), bytes));
+  bytes[31] ^= 1;
+  TEST_ASSERT_FALSE(sameFingerprint(normalizeFingerprint(shown), bytes));
+  TEST_ASSERT_FALSE(sameFingerprint("", bytes));
+}
+
+void test_ca_pem() {
+  TEST_ASSERT_TRUE(validCaPem("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"));
+  TEST_ASSERT_FALSE(validCaPem("MIIB"));
+  TEST_ASSERT_FALSE(validCaPem("-----END CERTIFICATE----- -----BEGIN CERTIFICATE-----"));
+  TEST_ASSERT_FALSE(validCaPem("-----BEGIN CERTIFICATE-----" + std::string(kMaxCaPem, 'A') + "-----END CERTIFICATE-----"));
+}
+
+void test_split_url() {
+  Endpoint e;
+  TEST_ASSERT_TRUE(splitUrl("https://connect.example/api/v1/x", e));
+  TEST_ASSERT_TRUE(e.https);
+  TEST_ASSERT_EQUAL_STRING("connect.example", e.host.c_str());
+  TEST_ASSERT_EQUAL(443, e.port);
+  TEST_ASSERT_TRUE(splitUrl("http://192.0.2.10:8080/api", e));
+  TEST_ASSERT_FALSE(e.https);
+  TEST_ASSERT_EQUAL_STRING("192.0.2.10", e.host.c_str());
+  TEST_ASSERT_EQUAL(8080, e.port);
+  TEST_ASSERT_TRUE(splitUrl("https://h:8443", e));
+  TEST_ASSERT_EQUAL(8443, e.port);
+  TEST_ASSERT_FALSE(splitUrl("ftp://h/", e));
+  TEST_ASSERT_FALSE(splitUrl("https:///x", e));
+  TEST_ASSERT_FALSE(splitUrl("https://h:0/", e));
+  TEST_ASSERT_FALSE(splitUrl("https://h:70000/", e));
+  TEST_ASSERT_FALSE(splitUrl("https://h:8a/", e));
+  TEST_ASSERT_FALSE(splitUrl("https://[::1]:443/", e));
+  TEST_ASSERT_FALSE(splitUrl("https://user@h/", e));
+}
+
+void test_untrusted_server_says_why_once() {
+  FakeBackend b = makeBackend();
+  b.untrusted = true;
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  TEST_ASSERT_FALSE(f.connect());
+  TEST_ASSERT_EQUAL(T::err_tls, f.view().message.key);
+  TEST_ASSERT_EQUAL_STRING("AB:CD", f.view().message.detail.c_str());
+  TEST_ASSERT_FALSE(f.view().online);
+  f.dismissMessage();
+  b.untrusted = false;
+  TEST_ASSERT_TRUE(f.connect());
+  TEST_ASSERT_EQUAL(T::count_, f.view().message.key);
+}
+
 void test_new_spool_from_the_scale() {
   FakeBackend b = makeBackend();
   FakeTag tag;
@@ -619,6 +691,10 @@ int main(int, char**) {
   RUN_TEST(test_choose_spool_then_write_a_blank_tag);
   RUN_TEST(test_write_gives_up_after_three_tries);
   RUN_TEST(test_new_spool_from_the_scale);
+  RUN_TEST(test_fingerprint_forms);
+  RUN_TEST(test_ca_pem);
+  RUN_TEST(test_split_url);
+  RUN_TEST(test_untrusted_server_says_why_once);
   RUN_TEST(test_slot_and_take_out);
   RUN_TEST(test_state_posts_and_page_selection);
   RUN_TEST(test_back_and_home);

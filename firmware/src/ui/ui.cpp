@@ -372,6 +372,7 @@ void drawSettings(lv_obj_t* c) {
         &pss_font_16, kMuted);
   label(c, std::string(t(T::settings_server)) + ": " + (status.server.empty() ? "-" : status.server), &pss_font_16,
         kMuted);
+  if (!status.tlsSeen.empty()) label(c, fmt(T::settings_cert, status.tlsSeen), &pss_font_16, kMuted);
   weightBlock(c);
 
   lv_obj_t* r = row(c);

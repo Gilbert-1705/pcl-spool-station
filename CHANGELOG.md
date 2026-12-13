@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Security
+- The station checks the certificate of an `https://` server: against a pinned SHA-256 fingerprint or a CA certificate entered in the setup. Without either it sends nothing and shows the fingerprint it saw, under Settings and in the setup form. Not checking is an option that has to be ticked ("Do not check the certificate"). Until 0.2.0 any certificate was accepted.
+
 ### Changed
 - Credits and requirements name the hardware design of OpenTag Station by 76cb and link its print files on Printables.
 

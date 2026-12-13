@@ -57,14 +57,20 @@ Den Aufruf von `com.github.aux.prusa3d.materials` freigeben. Die Seite erscheint
 1. Firmware bauen und flashen (braucht Python 3, Node 22 und PlatformIO 6.1): `cd firmware && pio run -e station -t upload`. Der Build holt die NFC-Bibliothek und wandelt die Schriften um.
 2. Beim ersten Start öffnet die Station das WLAN `PCL-Spool-xxxx`. Das Passwort steht auf dem Bildschirm der Station. Verbinden und `http://192.168.4.1` öffnen.
 3. WLAN, Adresse von Prusa Connect Local (zum Beispiel `https://connect.example` oder `http://192.0.2.10:8080`), API-Token und Sprache eintragen. Den Token in Prusa Connect unter Settings → API credentials mit Umfang **operate** anlegen, und zwar nur für diese Station.
-4. Die leere Waage tarieren und unter Einstellungen mit einem bekannten Gewicht kalibrieren.
+4. Bei einer `https://`-Adresse festlegen, wie die Station dem Server vertraut (Abschnitt „Nur bei https://“ im Formular):
+   - **Fingerabdruck** (Standardweg): Feld leer lassen und speichern. Die Station verbindet sich, sendet nichts und zeigt den SHA-256-Fingerabdruck des Serverzertifikats unter Einstellungen und im Formular („Zuletzt vom Server gezeigt“). Mit dem Zertifikat im Browser vergleichen, eintragen und erneut speichern. Ab dann sendet die Station den Token nur an einen Server mit genau diesem Zertifikat. Nach einem Zertifikatswechsel den neuen Fingerabdruck eintragen.
+   - **CA-Zertifikat**: das PEM der CA einfügen, die das Serverzertifikat ausgestellt hat (zum Beispiel die eigene Heim-CA). Geprüft werden Kette und Hostname; in der Adresse einen Hostnamen verwenden, keine IP-Adresse.
+   - **Zertifikat nicht prüfen**: verschlüsselt, aber jedes Zertifikat wird angenommen. Nur für ein Netz, dem man vertraut.
+
+   Ohne eine dieser Angaben lehnt die Station `https://`-Server ab.
+5. Die leere Waage tarieren und unter Einstellungen mit einem bekannten Gewicht kalibrieren.
 
 Sprache und Aussehen lassen sich an der Station (Einstellungen → Sprache und Aussehen) oder je Station auf der Seite ändern.
 
 ## Netz und Sicherheit
 
 - Die Station spricht nur mit der eingetragenen Adresse von Prusa Connect Local und schickt den API-Token als Bearer-Token. Die Erweiterung baut keine Verbindungen außerhalb von Prusa Connect auf; sie ruft Materials über den Host auf, im Namen der Person, der der Token gehört.
-- Wo möglich `https://` als Serveradresse verwenden. Die Station prüft das Zertifikat des Servers noch nicht ([Grenzen](#grenzen-und-pläne)); bei `http://` geht der Token im Klartext durch das eigene Netz.
+- Wo möglich `https://` als Serveradresse verwenden. Standardmäßig prüft die Station das Zertifikat des Servers gegen einen hinterlegten Fingerabdruck oder eine CA (siehe Einrichtung); es nicht zu prüfen, muss man ausdrücklich wählen. Bei `http://` geht der Token im Klartext durch das eigene Netz.
 - Das Einrichtungs-WLAN ist mit WPA2 geschützt; das Passwort ist bei jedem Start neu und steht nur auf dem Bildschirm der Station.
 - Details für Prüfende: [docs/security-notes.md](docs/security-notes.md) (englisch). Schwachstellen melden: [SECURITY.md](SECURITY.md).
 
@@ -81,7 +87,7 @@ Benötigt werden Go 1.26, Node 22, pnpm 11, Python 3 und PlatformIO 6.1.
 ## Grenzen und Pläne
 
 - Noch nicht auf der Hardware und an einem laufenden Prusa Connect Local getestet.
-- Die Station prüft das TLS-Zertifikat des Servers nicht (`https://` schützt vor Mitlesen, nicht vor einem Server, der sich als der eigene ausgibt). Das Zertifikat des Servers fest zu hinterlegen ist geplant.
+- Ein hinterlegter Fingerabdruck muss neu eingetragen werden, wenn sich das Zertifikat des Servers ändert (zum Beispiel ein erneuertes Let's-Encrypt-Zertifikat); ein CA-Zertifikat vermeidet das.
 - Der API-Token liegt im NVS des ESP32 ohne Flash-Verschlüsselung. Wer die Station in der Hand hat, kann ihn auslesen; deshalb einen eigenen Token nur für die Station verwenden und ihn bei Verlust widerrufen.
 - Geplant: Firmware-Updates über Prusa Connect Local, Hardwarezustand auf der Seite, Bildschirm dimmen bei Ruhe, Lagerort beim Wiegen setzen.
 

@@ -3,17 +3,19 @@
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <mbedtls/x509.h>
 
 namespace pss {
 
 void PclClient::configure(const std::string& server, const std::string& token, const std::string& module,
-                          const std::string& station, const std::string& firmware) {
+                          const std::string& station, const std::string& firmware, const TlsTrust& tls) {
   std::string s = server;
   while (!s.empty() && s.back() == '/') s.pop_back();
   base_ = s + "/api/v1/modules/" + module;
   token_ = token;
   station_ = station;
   firmware_ = firmware;
+  tls_ = tls;
 }
 
 PclClient::Answer PclClient::request(const char* method, const std::string& path, const std::string& body) {
@@ -25,11 +27,35 @@ PclClient::Answer PclClient::request(const char* method, const std::string& path
   WiFiClient plain;
   WiFiClientSecure secure;
 
+  Endpoint at;
+  if (!splitUrl(url, at)) return a;
+
   bool ok = false;
-  if (url.rfind("https://", 0) == 0) {
-    // A home server usually has no certificate a public CA signed; the token
-    // still never travels in the clear.
-    secure.setInsecure();
+  if (at.https) {
+    if (tls_.insecure) {
+      // Chosen in the setup: encrypted, but any certificate is accepted.
+      secure.setInsecure();
+    } else if (!tls_.ca.empty()) {
+      // The chain and the host name are checked against this CA.
+      secure.setCACert(tls_.ca.c_str());
+    } else {
+      // Pinned certificate: the handshake accepts any certificate, then its
+      // SHA-256 must match before a single byte (or the token) is sent.
+      // Without a pin nothing is sent; the fingerprint is kept for the setup.
+      secure.setInsecure();
+      if (!secure.connect(at.host.c_str(), at.port)) return a;
+      std::uint8_t got[32];
+      if (!secure.getFingerprintSHA256(got)) {
+        secure.stop();
+        return a;
+      }
+      seen_ = formatFingerprint(got);
+      if (!sameFingerprint(tls_.fingerprint, got)) {
+        secure.stop();
+        a.tls = true;
+        return a;
+      }
+    }
     ok = http.begin(secure, url.c_str());
   } else {
     ok = http.begin(plain, url.c_str());
@@ -47,12 +73,16 @@ PclClient::Answer PclClient::request(const char* method, const std::string& path
   if (status > 0) {
     a.status = status;
     a.body = std::string(http.getString().c_str());
+  } else if (at.https && !tls_.insecure && !tls_.ca.empty()) {
+    char text[64];
+    if (secure.lastError(text, sizeof(text)) == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED) a.tls = true;
   }
   http.end();
   return a;
 }
 
-Problem PclClient::problemOf(const Answer& a) {
+Problem PclClient::problemOf(const Answer& a) const {
+  if (a.tls) return Problem{"tls", seen_, 0, -1};
   if (a.status == 0) return Problem{"net", "", 0, -1};
   return parseProblem(a.status, a.body);
 }

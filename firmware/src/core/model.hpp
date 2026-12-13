@@ -105,7 +105,8 @@ struct Plan {
 };
 
 // Problem is a refusal. code is the device API code, "http/<status>" for an
-// answer without one, or "net" when the server could not be reached.
+// answer without one, "net" when the server could not be reached, or "tls"
+// when its certificate was not trusted (detail: the fingerprint it showed).
 struct Problem {
   std::string code;
   std::string detail;

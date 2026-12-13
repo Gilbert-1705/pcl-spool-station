@@ -6,6 +6,7 @@
 
 #include "core/i18n.hpp"
 #include "core/scale_filter.hpp"
+#include "core/tls.hpp"
 
 namespace pss {
 
@@ -14,6 +15,7 @@ struct Config {
   std::string wifiPass;
   std::string server;  // http(s)://host[:port] of Prusa Connect Local
   std::string token;   // PCL API token, scope operate
+  TlsTrust tls;        // how an https:// server is trusted
   std::string module = "com.github.aux.gilbert-1705.pcl-spool-station";
   std::string lang = "en";  // language code; files beyond en/de live in the asset cache
   std::string skin = "prusa_pro";

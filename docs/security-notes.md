@@ -43,13 +43,16 @@ Known limits of this model (see "Open points"):
 ### Network
 
 - Talks only to the Prusa Connect Local address entered in the setup portal: `http://` or `https://`, the token as `Authorization: Bearer`.
-- `https://` uses `WiFiClientSecure` with `setInsecure()`: encrypted, but the server's certificate is **not** checked (open point).
+- `https://` is trusted in one of three ways, chosen in the setup portal (stored in NVS: `tls_fp`, `tls_ca`, `tls_ins`):
+  - **Pinned fingerprint** (default): the handshake accepts any certificate, then the SHA-256 of the server certificate must equal the stored fingerprint before the request (and the token) is written. Without a stored fingerprint nothing is sent; the fingerprint seen is only shown, under Settings and in the portal, for the person to compare and enter.
+  - **CA certificate** (PEM, at most 3000 bytes): mbedTLS checks the chain and the host name; a failed check is reported as "certificate not trusted".
+  - **No check**, only when the checkbox is ticked: encrypted, any certificate accepted (`setInsecure()`).
 - The setup portal (`192.168.4.1`) runs only while the setup is incomplete or after "Setup" is chosen on the station. Its network is WPA2 with a 10-character password from the ESP32's hardware random number generator, new at every start and shown only on the station's screen. The form never shows the stored Wi-Fi password or token; empty fields keep them. Values are HTML-escaped.
 - No other services: no web server outside the portal, no OTA, no mDNS.
 
 ### Stored data
 
-- NVS namespace `pss`: Wi-Fi name and password, server address, token, module namespace, language, skin, scale calibration. **Not encrypted** (no flash encryption): whoever has the station can read the token.
+- NVS namespace `pss`: Wi-Fi name and password, server address, token, how the server is trusted (fingerprint, CA certificate, no-check flag), module namespace, language, skin, scale calibration. **Not encrypted** (no flash encryption): whoever has the station can read the token.
 - LittleFS on the `spiffs` partition: language and skin files from the extension, with their revision. Names are checked against the same patterns as above before a path is built; files over 64 KiB are not read.
 
 ### Parsing on the station
@@ -67,7 +70,7 @@ Known limits of this model (see "Open points"):
 
 | Point | Risk | Plan |
 |---|---|---|
-| The station does not check the server's TLS certificate | A machine in the network that can redirect the station's traffic gets the token | Pin the server's certificate (or a CA) in the setup portal |
+| "Do not check the certificate" can still be chosen | With it, a machine in the network that can redirect the station's traffic gets the token | Off by default; the portal and the README call it unsafe |
 | Token in NVS without flash encryption | Someone with the station in hand reads the token | Use a token for the station only, revoke it when lost; flash encryption later |
 | Any person who may operate the module can act as any station | Within an organization: change another station's state, prefs or read its selected spool; no access to spools beyond Materials' own checks | Pair each station with the module (a secret per station) |
 | No limit on the number of station records | A person who may operate the module can fill the module's records | Limit stations per module, remove stations not seen for a long time |

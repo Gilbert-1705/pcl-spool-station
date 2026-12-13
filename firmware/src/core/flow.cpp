@@ -33,6 +33,8 @@ bool Flow::connect() {
   auto r = backend_.hello(view_.texts->code(), view_.skin.id, prefsPending_);
   if (!r) {
     setOnline(false);
+    // Say once why the station stays offline when the certificate is the cause.
+    if (r.problem.code == "tls" && !(view_.message.error && view_.message.key == T::err_tls)) fail(r.problem);
     return false;
   }
 
@@ -244,7 +246,7 @@ void Flow::show(Screen s) {
 void Flow::fail(const Problem& p) {
   view_.busy = false;
   view_.message = Message{errorKey(p.code), p.detail, true};
-  if (p.code == "net") view_.online = false;
+  if (p.code == "net" || p.code == "tls") view_.online = false;
   changed();
 }
 
