@@ -30,6 +30,7 @@ Stand: **frühe Entwicklung (0.2.0, nicht veröffentlicht)**. Gebaut gegen Prusa
 | Waage | Wägezelle (1–5 kg) und NAU7802-Board am externen I2C-Anschluss (SDA 10, SCL 11) |
 | NFC | M5Stack Unit NFC (ST25R3916) an SDA 13, SCL 14, I2C-Adresse 0x50 |
 | Tags | NXP ICODE SLIX2 (ISO 15693), wie bei OpenPrintTag |
+| Gehäuse | Die Druckteile von [OpenTag Station](https://www.printables.com/model/1885872-opentag-station) von 76cb auf Printables (nicht Teil dieses Repositorys) |
 | Server | Prusa Connect Local v0.1.0-beta.3 oder neuer mit der Erweiterung Materials |
 
 ## Erweiterung installieren
@@ -86,7 +87,7 @@ Benötigt werden Go 1.26, Node 22, pnpm 11, Python 3 und PlatformIO 6.1.
 
 ## Credits
 
-- Die Idee einer Filamentwaage mit NFC-Leser, die OpenPrintTag-Tags schreibt, stammt von [OpenTag Station](https://github.com/76cb/OpenTag-Station) von 76cb. Dieses Projekt ist eine eigene Umsetzung für Prusa Connect Local und seine Erweiterung Materials; es enthält keinen Code, keine Texte und keine Dateien von OpenTag Station.
+- Idee und Hardware-Design stammen von OpenTag Station von 76cb: die [Firmware](https://github.com/76cb/OpenTag-Station) und die [Druckdateien](https://www.printables.com/model/1885872-opentag-station), nach denen die Waage gebaut ist. Dieses Projekt ist eine eigene Software für Prusa Connect Local und seine Erweiterung Materials, geschrieben für diese Hardware; es enthält keinen Code, keine Texte und keine Dateien von OpenTag Station. Die Druckdateien liegen auf Printables unter den Bedingungen ihres Autors.
 - [OpenPrintTag](https://github.com/OpenPrintTag/openprinttag-specification) von Prusa Research.
 - Aufgebaut auf [Prusa Connect Local](https://github.com/prusa3d/prusa-connect) von Prusa Research a.s.
 

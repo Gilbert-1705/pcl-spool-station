@@ -4,6 +4,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+- Credits and requirements name the hardware design of OpenTag Station by 76cb and link its print files on Printables.
+
 ## [0.2.0] - 2026-12-13
 
 First version on GitHub. Not released.

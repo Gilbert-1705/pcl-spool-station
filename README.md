@@ -30,6 +30,7 @@ Status: **early development (0.2.0, not released)**. Built against Prusa Connect
 | Scale | Load cell (1–5 kg) and a NAU7802 board on the external I2C connector (SDA 10, SCL 11) |
 | NFC | M5Stack Unit NFC (ST25R3916) on SDA 13, SCL 14, I2C address 0x50 |
 | Tags | NXP ICODE SLIX2 (ISO 15693), as OpenPrintTag uses |
+| Enclosure | The printed parts of [OpenTag Station](https://www.printables.com/model/1885872-opentag-station) by 76cb on Printables (not part of this repository) |
 | Server | Prusa Connect Local v0.1.0-beta.3 or newer with the Materials extension |
 
 ## Install the extension
@@ -86,7 +87,7 @@ Go 1.26, Node 22, pnpm 11, Python 3 and PlatformIO 6.1 are needed.
 
 ## Credits
 
-- The idea of a filament scale with an NFC reader that writes OpenPrintTag tags comes from [OpenTag Station](https://github.com/76cb/OpenTag-Station) by 76cb. This project is a separate implementation for Prusa Connect Local and its Materials extension; it contains none of OpenTag Station's code, texts or files.
+- The idea and the hardware design come from OpenTag Station by 76cb: the [firmware](https://github.com/76cb/OpenTag-Station) and the [print files](https://www.printables.com/model/1885872-opentag-station) the scale is built from. This project is separate software for Prusa Connect Local and its Materials extension, written for this hardware; it contains none of OpenTag Station's code, texts or files. The print files are on Printables under their author's terms.
 - [OpenPrintTag](https://github.com/OpenPrintTag/openprinttag-specification) by Prusa Research.
 - Built on [Prusa Connect Local](https://github.com/prusa3d/prusa-connect) by Prusa Research a.s.
 
