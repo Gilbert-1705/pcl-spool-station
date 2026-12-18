@@ -212,6 +212,37 @@ func TestBuildAndParseSLIX2(t *testing.T) {
 	}
 }
 
+// An ICODE SLIX2 has 316 bytes of user data; its block 79 is a counter.
+// The layout keeps to the 312 bytes the capability container can state,
+// like the specification's sample, and leaves the last block alone.
+func TestBuildForTheUserMemoryOfAnSLIX2(t *testing.T) {
+	main, err := EncodeMain(sampleMaterial())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mem, layout, err := Build(316, main, DefaultAuxSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(mem) != 316 || !bytes.Equal(mem[:4], []byte{0xe1, 0x40, 39, 0x01}) {
+		t.Fatalf("len %d, CC %x", len(mem), mem[:4])
+	}
+
+	if layout.Payload.End != 311 || mem[311] != 0xfe {
+		t.Errorf("terminator at %d", layout.Payload.End)
+	}
+
+	if !bytes.Equal(mem[312:], make([]byte, 4)) {
+		t.Errorf("last block %x, want it empty", mem[312:])
+	}
+
+	if p, err := Parse(mem); err != nil || p.Format != FormatOpenPrintTag || !p.HasAux {
+		t.Fatalf("parsed %+v, %v", p, err)
+	}
+}
+
 func TestBuildRefusesWhatDoesNotFit(t *testing.T) {
 	m := sampleMaterial()
 	m.Name = strings.Repeat("x", 63)

@@ -78,6 +78,12 @@ std::string hexUpper(const std::uint8_t* data, std::size_t len) {
   return out;
 }
 
+int userBlocks(const std::uint8_t uidLsbFirst[8], int blocks, int blockSize) {
+  constexpr std::uint8_t kNxp = 0x04;
+  if (uidLsbFirst[7] == 0xE0 && uidLsbFirst[6] == kNxp && blocks == 80 && blockSize == 4) return 79;
+  return blocks;
+}
+
 std::string uidHex(const std::uint8_t lsbFirst[8]) {
   std::uint8_t msb[8];
   for (int i = 0; i < 8; ++i) msb[i] = lsbFirst[7 - i];

@@ -77,8 +77,12 @@ bool NfcReader::learnSize() {
   if (info & 0x01) ++at;
   if (info & 0x02) ++at;
   if ((info & 0x04) == 0 || at + 1 >= len) return false;
-  blocks_ = rx[at] + 1;
+  const int reported = rx[at] + 1;
   blockSize_ = (rx[at + 1] & 0x1F) + 1;
+  // An ICODE SLIX2 counts its counter block among its blocks; it holds no
+  // user data and refuses writes (codec userBlocks).
+  blocks_ = userBlocks(uid_, reported, blockSize_);
+  if (blocks_ != reported) Serial.printf("[nfc] %d blocks, the last is a counter: %d for data\n", reported, blocks_);
   if (blocks_ > 256) blocks_ = 256;  // single-byte block numbers only
   return true;
 }

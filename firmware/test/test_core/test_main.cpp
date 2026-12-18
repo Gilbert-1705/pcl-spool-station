@@ -42,6 +42,15 @@ void test_uid_and_station_id() {
   TEST_ASSERT_EQUAL_STRING("st_3f9a0c11d2e4", stationId(mac).c_str());
 }
 
+void test_user_blocks() {
+  // UID E0 04 01 08 ... read LSB first: an NXP ICODE SLIX2 with its counter block.
+  const std::uint8_t slix2[8] = {0xAA, 0xAA, 0xAA, 0xAA, 0x08, 0x01, 0x04, 0xE0};
+  TEST_ASSERT_EQUAL(79, userBlocks(slix2, 80, 4));
+  TEST_ASSERT_EQUAL(28, userBlocks(slix2, 28, 4));  // ICODE SLIX: no counter
+  const std::uint8_t st[8] = {0xAA, 0xAA, 0xAA, 0xAA, 0x08, 0x01, 0x02, 0xE0};  // STMicroelectronics
+  TEST_ASSERT_EQUAL(80, userBlocks(st, 80, 4));
+}
+
 void test_http_date() {
   std::int64_t t = 0;
   TEST_ASSERT_TRUE(parseHttpDate("Sun, 13 Dec 2026 21:34:05 GMT", t));
@@ -885,6 +894,7 @@ int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_base64_round_trip);
   RUN_TEST(test_uid_and_station_id);
+  RUN_TEST(test_user_blocks);
   RUN_TEST(test_http_date);
   RUN_TEST(test_format_grams);
   RUN_TEST(test_every_text_in_both_languages);
