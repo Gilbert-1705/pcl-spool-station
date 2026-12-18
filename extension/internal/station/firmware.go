@@ -7,6 +7,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
@@ -37,7 +38,7 @@ import (
 //	{"version":"0.2.2","size":1234567,"sha256":"<hex>","signature":"<base64 DER>"}\n
 //	<size bytes of firmware.bin>
 //
-// The signature is ECDSA P-256 with SHA-256 over FirmwareMessage. The station
+// The signature is ECDSA P-384 with SHA-384 over FirmwareMessage. The station
 // checks the same message with the public key built into it.
 
 const (
@@ -65,7 +66,7 @@ func FirmwareMessage(version string, size int64, sum string) []byte {
 }
 
 // ParseFirmwareKey reads the public key of the option firmware_public_key: a
-// PEM block or the base64 of a DER SubjectPublicKeyInfo, of an ECDSA P-256
+// PEM block or the base64 of a DER SubjectPublicKeyInfo, of an ECDSA P-384
 // key. An empty option is no key.
 func ParseFirmwareKey(s string) (*ecdsa.PublicKey, error) {
 	s = strings.TrimSpace(s)
@@ -92,8 +93,8 @@ func ParseFirmwareKey(s string) (*ecdsa.PublicKey, error) {
 	}
 
 	key, ok := pub.(*ecdsa.PublicKey)
-	if !ok || key.Curve != elliptic.P256() {
-		return nil, errors.New("firmware_public_key must be an ECDSA P-256 key")
+	if !ok || key.Curve != elliptic.P384() {
+		return nil, errors.New("firmware_public_key must be an ECDSA P-384 key")
 	}
 
 	return key, nil
@@ -373,11 +374,11 @@ func checkHeader(h FirmwareHeader, key *ecdsa.PublicKey) error {
 	}
 
 	sig, err := base64.StdEncoding.DecodeString(h.Signature)
-	if err != nil || len(sig) > 80 {
+	if err != nil || len(sig) > 104 { // DER of two 384-bit integers
 		return refusedImage("the signature is not base64 of an ECDSA signature")
 	}
 
-	digest := sha256.Sum256(FirmwareMessage(h.Version, h.Size, h.SHA256))
+	digest := sha512.Sum384(FirmwareMessage(h.Version, h.Size, h.SHA256))
 	if !ecdsa.VerifyASN1(key, digest[:], sig) {
 		return refusedImage("the signature does not match the configured firmware key")
 	}

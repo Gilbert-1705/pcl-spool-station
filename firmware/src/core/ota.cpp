@@ -54,7 +54,7 @@ bool versionNewer(const std::string& a, const std::string& b) {
 bool offerValid(const FirmwareOffer& o) {
   int v[3];
   return threeNumbers(o.version, v) && o.size > 0 && o.size <= kMaxFirmwareBytes && lowerHex(o.sha256, 64) &&
-         !o.signature.empty() && o.signature.size() <= 128;
+         !o.signature.empty() && o.signature.size() <= 144;  // base64 of a DER P-384 signature (<= 104 bytes)
 }
 
 const char* otaReason(OtaOutcome o) {

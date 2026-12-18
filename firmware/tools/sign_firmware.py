@@ -5,7 +5,7 @@
     python3 tools/sign_firmware.py sign    --key firmware-signing.pem --version 0.2.2 \\
                                            .pio/build/station/firmware.bin spool-station-0.2.2.pssfw
 
-keygen makes an ECDSA P-256 key pair. Keep the private key out of the
+keygen makes an ECDSA P-384 key pair. Keep the private key out of the
 repository (a password manager, for example); the public key goes into the
 extension's option firmware_public_key and into the firmware.
 
@@ -48,7 +48,7 @@ def keygen(args) -> None:
         if os.path.exists(path):
             sys.exit(f"{path} exists; not overwriting it")
     passphrase = getpass.getpass("Passphrase for the private key (empty for none): ").encode()
-    key = ec.generate_private_key(ec.SECP256R1())
+    key = ec.generate_private_key(ec.SECP384R1())
     encryption = (serialization.BestAvailableEncryption(passphrase) if passphrase
                   else serialization.NoEncryption())
     private = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, encryption)
@@ -82,10 +82,10 @@ def sign(args) -> None:
         key = serialization.load_pem_private_key(pem, password=None)
     except TypeError:
         key = serialization.load_pem_private_key(pem, password=getpass.getpass("Passphrase: ").encode())
-    if not isinstance(key, ec.EllipticCurvePrivateKey) or key.curve.name != "secp256r1":
-        sys.exit("the key must be an ECDSA P-256 private key")
+    if not isinstance(key, ec.EllipticCurvePrivateKey) or key.curve.name != "secp384r1":
+        sys.exit("the key must be an ECDSA P-384 private key")
     digest = hashlib.sha256(image).hexdigest()
-    signature = key.sign(message(args.version, len(image), digest), ec.ECDSA(hashes.SHA256()))
+    signature = key.sign(message(args.version, len(image), digest), ec.ECDSA(hashes.SHA384()))
     header = {"version": args.version, "size": len(image), "sha256": digest,
               "signature": base64.b64encode(signature).decode()}
     with open(args.out, "wb") as f:
@@ -98,7 +98,7 @@ def sign(args) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    k = sub.add_parser("keygen", help="make an ECDSA P-256 key pair")
+    k = sub.add_parser("keygen", help="make an ECDSA P-384 key pair")
     k.add_argument("--private", required=True)
     k.add_argument("--public", required=True)
     k.set_defaults(run=keygen)

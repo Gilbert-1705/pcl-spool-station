@@ -842,7 +842,7 @@
       "put": {
         "operationId": "pageUploadFirmware",
         "summary": "Upload a signed firmware image for a station",
-        "description": "A file made by firmware/tools/sign_firmware.py: a header with version, size, SHA-256 and ECDSA P-256 signature, then the image. Checked against the option firmware_public_key, kept in the data directory and offered to the station. Only the person who paired the station.",
+        "description": "A file made by firmware/tools/sign_firmware.py: a header with version, size, SHA-256 and ECDSA P-384 signature, then the image. Checked against the option firmware_public_key, kept in the data directory and offered to the station. Only the person who paired the station.",
         "parameters": [
           {
             "name": "id",

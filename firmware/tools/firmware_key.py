@@ -24,9 +24,9 @@ def read_key(p):
     if not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", text):
         raise SystemExit("firmware key %s is neither PEM nor base64" % p)
     der = base64.b64decode(text)
-    # An ECDSA P-256 SubjectPublicKeyInfo is 91 bytes; the station checks the rest.
-    if len(der) != 91:
-        raise SystemExit("firmware key %s is not an ECDSA P-256 public key (%d bytes)" % (p, len(der)))
+    # An ECDSA P-384 SubjectPublicKeyInfo is 120 bytes; the station checks the rest.
+    if len(der) != 120:
+        raise SystemExit("firmware key %s is not an ECDSA P-384 public key (%d bytes)" % (p, len(der)))
     return text
 
 

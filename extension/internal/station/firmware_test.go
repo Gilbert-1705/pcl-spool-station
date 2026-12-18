@@ -7,6 +7,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
@@ -28,7 +29,7 @@ func signedImage(t *testing.T, key *ecdsa.PrivateKey, version string, image []by
 
 	sum := sha256.Sum256(image)
 	h := FirmwareHeader{Version: version, Size: int64(len(image)), SHA256: hex.EncodeToString(sum[:])}
-	digest := sha256.Sum256(FirmwareMessage(h.Version, h.Size, h.SHA256))
+	digest := sha512.Sum384(FirmwareMessage(h.Version, h.Size, h.SHA256))
 
 	sig, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
 	if err != nil {
@@ -58,7 +59,7 @@ func newFwRig(t *testing.T) *fwRig {
 	t.Helper()
 
 	r := newRig(t)
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	der, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
 
 	set := DefaultSettings()
@@ -204,7 +205,7 @@ func TestFirmwareTheStationRunsIsNotOffered(t *testing.T) {
 
 func TestFirmwareUploadsAreChecked(t *testing.T) {
 	f := newFwRig(t)
-	other, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	other, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	good := signedImage(t, f.key, "0.2.2", fakeImage(4096))
 
 	tampered := bytes.Clone(good)

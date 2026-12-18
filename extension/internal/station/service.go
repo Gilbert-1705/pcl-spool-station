@@ -40,7 +40,7 @@ type EmptyWeight struct {
 // Settings are the module options.
 type Settings struct {
 	EmptyWeights []EmptyWeight `json:"empty_weights"`
-	// FirmwarePublicKey is the ECDSA P-256 public key firmware images are
+	// FirmwarePublicKey is the ECDSA P-384 public key firmware images are
 	// signed with, as PEM or base64 DER. Empty: no firmware uploads.
 	FirmwarePublicKey string `json:"firmware_public_key"`
 }

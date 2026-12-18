@@ -73,7 +73,7 @@ resources:
 
 | Option | Standard | Bedeutung |
 |---|---|---|
-| `firmware_public_key` | leer | Öffentlicher ECDSA-P-256-Schlüssel (PEM oder base64-DER), mit dem die Station-Firmware signiert ist. Leer schaltet Firmware-Uploads ab. |
+| `firmware_public_key` | leer | Öffentlicher ECDSA-P-384-Schlüssel (PEM oder base64-DER), mit dem die Station-Firmware signiert ist. Leer schaltet Firmware-Uploads ab. |
 | `empty_weights` | Prusament (Karton) 193 g, Kunststoff 1 kg 250 g, Karton 1 kg 140 g | Leerspulengewichte, die die Station anbietet, wenn eine Spule keines hat, als Liste von `{label, grams}`. |
 
 Weitere lassen sich an der Station hinzufügen, ohne die Optionen zu ändern: eine leere Spule auf die Waage legen, dann *Einstellungen → Waage → Leere Spule wiegen*, einen Namen eingeben und speichern. Die Erweiterung behält den Wert (Materials nimmt ein Leergewicht nur beim Anlegen einer Spule an), und jede Station bietet ihn ab dann an; die Seite listet sie unter *Leergewichte*, wo sie sich löschen lassen. Höchstens 30.

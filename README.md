@@ -73,7 +73,7 @@ resources:
 
 | Option | Default | Meaning |
 |---|---|---|
-| `firmware_public_key` | empty | ECDSA P-256 public key (PEM or base64 DER) station firmware is signed with. Empty turns firmware uploads off. |
+| `firmware_public_key` | empty | ECDSA P-384 public key (PEM or base64 DER) station firmware is signed with. Empty turns firmware uploads off. |
 | `empty_weights` | Prusament (cardboard) 193 g, Plastic 1 kg 250 g, Cardboard 1 kg 140 g | Empty spool weights the station offers when a spool has none, as a list of `{label, grams}`. |
 
 More can be added on a station without editing the options: put an empty spool on the scale, then *Settings → Scale → Weigh an empty spool*, give it a name and save. The extension keeps it (Materials takes an empty weight only when a spool is made) and every station offers it from then on; the page lists them under *Empty spool weights*, where they can be deleted. At most 30.

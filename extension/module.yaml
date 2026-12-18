@@ -60,7 +60,7 @@ options:
   - key: firmware_public_key
     type: string
     default: ""
-    summary: ECDSA P-256 public key the station firmware is signed with (PEM or base64 DER). Empty turns firmware uploads off.
+    summary: ECDSA P-384 public key the station firmware is signed with (PEM or base64 DER). Empty turns firmware uploads off.
   - key: empty_weights
     type: list
     default: '[{"label":"Prusament (cardboard)","grams":193},{"label":"Plastic 1 kg","grams":250},{"label":"Cardboard 1 kg","grams":140}]'

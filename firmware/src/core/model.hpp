@@ -81,7 +81,7 @@ struct FirmwareOffer {
   std::string version;
   std::int64_t size = 0;
   std::string sha256;     // 64 lowercase hex digits
-  std::string signature;  // base64 of an ECDSA P-256 signature (DER)
+  std::string signature;  // base64 of an ECDSA P-384 signature (DER)
 };
 
 struct Hello {

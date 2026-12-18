@@ -6,6 +6,7 @@
 #include <mbedtls/base64.h>
 #include <mbedtls/pk.h>
 #include <mbedtls/sha256.h>
+#include <mbedtls/sha512.h>
 
 #include <cstdio>
 #include <vector>
@@ -61,7 +62,8 @@ FirmwareCrypto::FirmwareCrypto() {
   size_t len = 0;
   if (mbedtls_base64_decode(der.data(), der.size(), &len, reinterpret_cast<const unsigned char*>(kKey),
                             sizeof kKey - 1) == 0 &&
-      mbedtls_pk_parse_public_key(pk, der.data(), len) == 0 && mbedtls_pk_can_do(pk, MBEDTLS_PK_ECDSA)) {
+      mbedtls_pk_parse_public_key(pk, der.data(), len) == 0 && mbedtls_pk_can_do(pk, MBEDTLS_PK_ECDSA) &&
+      mbedtls_pk_ec(*pk)->grp.id == MBEDTLS_ECP_DP_SECP384R1) {
     hasKey_ = true;
   } else {
     Serial.println("[ota] the built-in firmware key is unreadable: no updates");
@@ -98,9 +100,10 @@ bool FirmwareCrypto::verify(const std::string& message, const std::string& signa
                             signatureBase64.size()) != 0) {
     return false;
   }
-  unsigned char digest[32];
-  mbedtls_sha256_ret(reinterpret_cast<const unsigned char*>(message.data()), message.size(), digest, 0);
-  return mbedtls_pk_verify(static_cast<mbedtls_pk_context*>(pk_), MBEDTLS_MD_SHA256, digest, sizeof digest, sig,
+  // ECDSA P-384 with SHA-384 over the signed text (tools/sign_firmware.py).
+  unsigned char digest[48];
+  mbedtls_sha512_ret(reinterpret_cast<const unsigned char*>(message.data()), message.size(), digest, 1);
+  return mbedtls_pk_verify(static_cast<mbedtls_pk_context*>(pk_), MBEDTLS_MD_SHA384, digest, sizeof digest, sig,
                            sigLen) == 0;
 }
 

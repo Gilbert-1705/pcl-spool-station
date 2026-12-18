@@ -99,7 +99,7 @@ version, the answer carries it:
 
 ```json
 { "firmware": { "version": "0.2.2", "size": 1534976,
-  "sha256": "<64 hex digits>", "signature": "<base64 DER, ECDSA P-256>" } }
+  "sha256": "<64 hex digits>", "signature": "<base64 DER, ECDSA P-384>" } }
 ```
 
 The signature covers the text
