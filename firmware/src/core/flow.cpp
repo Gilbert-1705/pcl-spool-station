@@ -277,7 +277,10 @@ bool Flow::pairingProblem(const Problem& p) {
 void Flow::fail(const Problem& p) {
   if (pairingProblem(p)) return;
   view_.busy = false;
-  view_.message = Message{errorKey(p.code), p.detail, true};
+  T key = errorKey(p.code);
+  // A text with a gap for the detail reads wrong without one.
+  if (key == T::err_tool_loaded && p.detail.empty()) key = T::err_tool_loaded_other;
+  view_.message = Message{key, p.detail, true};
   if (p.code == "net" || p.code == "tls") view_.online = false;
   changed();
 }
@@ -598,6 +601,36 @@ void Flow::book() {
   view_.spool = *r.value;
   view_.bookedG = r.value->remainingG;
   note(T::spool_booked, formatGrams(r.value->remainingG));
+}
+
+bool Flow::saveEmptySpool(const std::string& label) {
+  std::string name = label;
+  while (!name.empty() && name.back() == ' ') name.pop_back();
+  while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+  if (name.empty()) {
+    say(T::empty_save_name, "", true);
+    return false;
+  }
+  if (!view_.stable) {
+    say(T::err_weight_unstable, "", true);
+    return false;
+  }
+  const float grams = std::round(view_.grossG);
+  if (grams < kMinEmptyG || grams > kMaxEmptyG) {
+    say(T::empty_save_range, "", true);
+    return false;
+  }
+  view_.busy = true;
+  changed();
+  auto r = backend_.saveEmptyWeight(name, grams);
+  if (!r) {
+    fail(r.problem);
+    return false;
+  }
+  view_.busy = false;
+  view_.emptyWeights = *r.value;
+  say(T::empty_saved, name + ", " + formatGrams(grams) + " g", false);
+  return true;
 }
 
 void Flow::pickEmptyWeight(float grams) {

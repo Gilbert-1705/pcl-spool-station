@@ -192,6 +192,13 @@ Result<Prefs> PclClient::setPrefs(const std::string& lang, const std::string& sk
   return Result<Prefs>::ok(p);
 }
 
+Result<std::vector<EmptyWeight>> PclClient::saveEmptyWeight(const std::string& label, float grams) {
+  const Answer a = request("POST", "/device/v1/empty-weights", emptyBody(station_, label, grams));
+  std::vector<EmptyWeight> out;
+  if (a.status != 200 || !parseEmptyWeights(a.body, out)) return Result<std::vector<EmptyWeight>>::fail(problemOf(a));
+  return Result<std::vector<EmptyWeight>>::ok(out);
+}
+
 Result<std::string> PclClient::file(const std::string& path) {
   const Answer a = request("GET", path, "");
   if (a.status != 200) return Result<std::string>::fail(problemOf(a));

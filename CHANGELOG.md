@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- Station: "Weigh an empty spool" under Settings, Scale. An empty spool on the scale is saved under a name; the extension keeps it and every station offers it with the presets of the option `empty_weights` (the same name replaces a preset). The page lists the saved weights under "Empty spool weights" and deletes them. At most 30. Routes `POST /device/v1/empty-weights`, `GET /empty-weights`, `DELETE /empty-weights/{id}`.
 - Station: a boot screen with the project's picture, a spool on a scale and the name. The scale's display counts from 0 to 100 g as the start goes on (display, scale, NFC, files, Wi-Fi, server) and the spool fills with it, so a start that hangs shows where.
 - Station: a screen saver. After five minutes without a touch, a weight change or a tag, the boot picture with the time on the scale's display, dimmed and moved by a pixel or two every few seconds; 15 seconds later the backlight goes off. A touch, a weight or a tag wakes the screen; the waking touch presses nothing.
 - Station: an option under Settings, "Save weight by itself" (off by default): once a spool lies still on the scale its weight is saved without a tap, and again only when it moved by 2 g or more.
@@ -24,6 +25,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - The station checks the certificate of an `https://` server: against a pinned SHA-256 fingerprint or a CA certificate entered in the setup. Without either it sends nothing and shows the fingerprint it saw, under Settings and in the setup form. Not checking is an option that has to be ticked ("Do not check the certificate"). Until 0.2.0 any certificate was accepted.
 
 ### Fixed
+- Station: a slot Prusa Connect refuses says why and what to do, instead of "the material on this tool cannot be changed now": another material loaded (and which, e.g. "The printer has PLA loaded. Change the filament on the printer first."), no filament, printing, busy, or a spool the printer read off its NFC tag. The module passes the reason of Materials' tool rules on as its own codes (`station/TOOL_*`).
 - Station setup: the server address is taken as typed by a phone keyboard. Scheme and host are lowercased, spaces and trailing slashes removed; the form field no longer capitalizes or autocorrects (also the Wi-Fi name). Before, `Https://…` was refused.
 - Station screen: "back" from Language and look returns to where it was opened. From the setup screen it went to the settings and then to the pairing screen, so the setup screen with the Wi-Fi password could not be reached again.
 - Station screen: long texts wrap at the screen width instead of being cut off (setup, pairing and settings hints).

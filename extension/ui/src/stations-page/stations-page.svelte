@@ -25,6 +25,7 @@
     withdraw,
   } from '../api';
   import { heldHost } from '../host';
+  import EmptyCard from './empty-card.svelte';
   import LooksCard from './looks-card.svelte';
 
   const host = heldHost();
@@ -388,6 +389,8 @@
       </CardContent>
     </Card>
   {/each}
+
+  <EmptyCard />
 
   <LooksCard {looks} onchange={loadLooks} />
 </section>

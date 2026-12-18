@@ -164,8 +164,9 @@ func (s *Service) hello(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	l := s.liveOf(in.Station)
 	l.Firmware, l.SeenAt = in.Firmware, now
-	weights := append([]EmptyWeight(nil), s.settings.EmptyWeights...)
 	s.mu.Unlock()
+
+	weights := s.emptyWeights(r.Context())
 
 	answer(w, http.StatusOK, helloOut{
 		Station: rec.ID, Name: rec.Name, Prefs: s.prefsOf(r.Context(), rec), EmptyWeights: weights, ServerTime: now,
@@ -622,7 +623,7 @@ func (s *Service) assignOrNot(w http.ResponseWriter, r *http.Request, put bool) 
 	}
 
 	if err != nil {
-		fromMaterials(w, err)
+		s.toolRefused(w, r, err, principal, in)
 
 		return
 	}
@@ -636,6 +637,68 @@ func (s *Service) assignOrNot(w http.ResponseWriter, r *http.Request, put bool) 
 
 	_, tagged := s.linkOfSpool(r, id)
 	answer(w, http.StatusOK, map[string]any{"spool": viewOf(sp, tagged)})
+}
+
+// toolRefused answers a failed assign or unassign. A refusal by the tool
+// rules gets a code of its own, so the station can say what to do: for a
+// different material loaded, which one, read from the printer's tools.
+func (s *Service) toolRefused(w http.ResponseWriter, r *http.Request, err error, principal string, in assignIn) {
+	var refusal *materials.Refusal
+	if !errors.As(err, &refusal) || refusal.Code != materials.ToolRefused {
+		fromMaterials(w, err)
+
+		return
+	}
+
+	reason := refusal.Param("reason")
+
+	known, ok := toolCodes[reason]
+	if !ok {
+		fromMaterials(w, err)
+
+		return
+	}
+
+	detail := ""
+
+	switch reason {
+	case "busy":
+		detail = refusal.Param("state")
+	case "reported-loaded":
+		detail = s.reportedOn(r, principal, in)
+	}
+
+	problem(w, http.StatusConflict, known.code, known.title, detail,
+		map[string]any{"reason": reason, "state": refusal.Param("state")})
+}
+
+// reportedOn is the material the printer reports on a tool, "" when it
+// cannot be read.
+func (s *Service) reportedOn(r *http.Request, principal string, in assignIn) string {
+	pt, err := s.materials.Tools(r.Context(), principal, in.Printer)
+	if err != nil {
+		return ""
+	}
+
+	for _, t := range pt.Tools {
+		if t.ID != in.Tool || t.Reported == nil {
+			continue
+		}
+
+		name := t.Reported.Abbreviation
+		if name == "" {
+			name = t.Reported.Type
+		}
+
+		// A person can name the filament on the printer: keep it short.
+		if len([]rune(name)) > 24 {
+			name = string([]rune(name)[:24])
+		}
+
+		return name
+	}
+
+	return ""
 }
 
 // knownEmpty returns an empty weight a station supplied earlier for a spool

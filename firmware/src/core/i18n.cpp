@@ -163,6 +163,12 @@ T errorKey(const std::string& code) {
   if (code == "station/PLAN_EXPIRED") return T::err_plan_expired;
   if (code == "station/MATERIALS_UNAVAILABLE") return T::err_materials_missing;
   if (code == "station/MATERIALS_REFUSED") return T::err_materials_refused;
+  if (code == "station/TOOL_PRINTING") return T::err_tool_printing;
+  if (code == "station/TOOL_BUSY") return T::err_tool_busy;
+  if (code == "station/TOOL_LOADED") return T::err_tool_loaded;
+  if (code == "station/TOOL_EMPTY") return T::err_tool_empty;
+  if (code == "station/TOOL_FROM_NFC") return T::err_tool_nfc;
+  if (code == "station/TOO_MANY_EMPTY_WEIGHTS") return T::err_too_many_empty;
   if (code == "http/401" || code == "http/403") return T::err_unauthorized;
   if (code == "net") return T::err_network;
   if (code == "tls") return T::err_tls;

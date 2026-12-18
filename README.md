@@ -11,7 +11,7 @@ It has two parts, both in this repository:
 
 The station knows nothing about materials or databases. The extension does the thinking, next to Materials. See [docs/architecture.md](docs/architecture.md) and the [device API](docs/device-api.md).
 
-Status: **early development (0.2.0, not released)**. Built against Prusa Connect Local **v0.1.0-beta.3** and checked against the Materials API 0.3.1. The extension is tested against a simulated Materials extension and the OpenPrintTag sample tags; the firmware's logic is tested natively and the firmware builds for the ESP32-S3. The extension has run on Prusa Connect Local 0.1.0-beta.3 against a simulated station. The firmware has started on the station: display, touch, Wi-Fi, pairing, the scale and the NFC reader come up. Weighing, calibration and reading and writing tags on the hardware are being tested.
+Status: **early development (0.2.1, not released)**. Built against Prusa Connect Local **v0.1.0-beta.3** and checked against the Materials API 0.3.1. The extension is tested against a simulated Materials extension and the OpenPrintTag sample tags; the firmware's logic is tested natively and the firmware builds for the ESP32-S3. The extension has run on Prusa Connect Local 0.1.0-beta.3 against a simulated station. The firmware runs on the station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) against Prusa Connect Local 0.1.0-beta.3: pairing, weighing, calibration, saving weights, reading and writing ICODE SLIX2 tags and assigning slots work.
 
 ## Screens
 
@@ -53,7 +53,7 @@ Once the extension is published on the Prusa Plugin Marketplace, install it in P
 make core       # fetches the Prusa Connect Local source tree into extension/.core and builds its UI libraries
 make test-extension
 make release    # builds extension/release/spool-station/ and extension/release/spool-station-<version>.tar.gz
-prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.0 -from extension/release/spool-station -approve
+prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.1 -from extension/release/spool-station -approve
 ```
 
 Approve its call to `com.github.aux.prusa3d.materials`. The page appears under Extensions as **Spool station**.
@@ -74,6 +74,8 @@ resources:
 | Option | Default | Meaning |
 |---|---|---|
 | `empty_weights` | Prusament (cardboard) 193 g, Plastic 1 kg 250 g, Cardboard 1 kg 140 g | Empty spool weights the station offers when a spool has none, as a list of `{label, grams}`. |
+
+More can be added on a station without editing the options: put an empty spool on the scale, then *Settings → Scale → Weigh an empty spool*, give it a name and save. The extension keeps it (Materials takes an empty weight only when a spool is made) and every station offers it from then on; the page lists them under *Empty spool weights*, where they can be deleted. At most 30.
 
 ## Set up the station
 

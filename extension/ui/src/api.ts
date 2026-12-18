@@ -191,3 +191,28 @@ export const spoolsOf = async (material: string): Promise<SpoolRow[]> =>
 
 /** #RRGGBBAA or #RRGGBB as a CSS colour, or a neutral grey. */
 export const swatch = (rgba: string): string => (/^#[0-9a-fA-F]{6,8}$/.test(rgba) ? rgba : '#808080');
+
+/** An empty spool weight the module options offer. */
+export interface EmptyPreset {
+  label: string;
+  grams: number;
+}
+
+/** An empty spool a station weighed and saved under a name. */
+export interface SavedEmpty extends EmptyPreset {
+  id: string;
+  station: string;
+  by?: string;
+  at: string;
+}
+
+export interface EmptyWeights {
+  presets: EmptyPreset[];
+  saved: SavedEmpty[];
+}
+
+export const readEmptyWeights = (signal?: AbortSignal): Promise<EmptyWeights> =>
+  call('GET', '/empty-weights', undefined, signal);
+
+export const deleteEmptyWeight = (id: string): Promise<void> =>
+  call('DELETE', `/empty-weights/${encodeURIComponent(id)}`);

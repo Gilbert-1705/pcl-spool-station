@@ -11,7 +11,7 @@ Es besteht aus zwei Teilen, beide in diesem Repository:
 
 Die Station weiß nichts über Materialien oder Datenbanken. Die Logik steckt in der Erweiterung, direkt neben Materials. Siehe [docs/architecture.md](docs/architecture.md) und die [Geräte-API](docs/device-api.md) (englisch).
 
-Stand: **frühe Entwicklung (0.2.0, nicht veröffentlicht)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**, geprüft gegen die Materials-API 0.3.1. Die Erweiterung ist gegen ein nachgebautes Materials und die OpenPrintTag-Beispiel-Tags getestet, die Logik der Firmware nativ; die Firmware baut für den ESP32-S3. Die Erweiterung lief auf Prusa Connect Local 0.1.0-beta.3 gegen eine simulierte Station. Die Firmware ist auf der Station gestartet: Display, Touch, WLAN, Kopplung, Waage und NFC-Leser laufen an. Wiegen, Kalibrieren sowie Lesen und Schreiben von Tags an der Hardware werden gerade getestet.
+Stand: **frühe Entwicklung (0.2.1, nicht veröffentlicht)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**, geprüft gegen die Materials-API 0.3.1. Die Erweiterung ist gegen ein nachgebautes Materials und die OpenPrintTag-Beispiel-Tags getestet, die Logik der Firmware nativ; die Firmware baut für den ESP32-S3. Die Erweiterung lief auf Prusa Connect Local 0.1.0-beta.3 gegen eine simulierte Station. Die Firmware läuft auf der Station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) gegen Prusa Connect Local 0.1.0-beta.3: Koppeln, Wiegen, Kalibrieren, Gewichte speichern, ICODE-SLIX2-Tags lesen und schreiben und Slots zuweisen funktionieren.
 
 ## Bildschirme
 
@@ -53,7 +53,7 @@ Sobald die Erweiterung im Prusa Plugin Marketplace veröffentlicht ist, wird sie
 make core       # holt den Quellbaum von Prusa Connect Local nach extension/.core und baut dessen UI-Bibliotheken
 make test-extension
 make release    # baut extension/release/spool-station/ und extension/release/spool-station-<version>.tar.gz
-prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.0 -from extension/release/spool-station -approve
+prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.1 -from extension/release/spool-station -approve
 ```
 
 Den Aufruf von `com.github.aux.prusa3d.materials` freigeben. Die Seite erscheint unter Extensions als **Spool station**.
@@ -74,6 +74,8 @@ resources:
 | Option | Standard | Bedeutung |
 |---|---|---|
 | `empty_weights` | Prusament (Karton) 193 g, Kunststoff 1 kg 250 g, Karton 1 kg 140 g | Leerspulengewichte, die die Station anbietet, wenn eine Spule keines hat, als Liste von `{label, grams}`. |
+
+Weitere lassen sich an der Station hinzufügen, ohne die Optionen zu ändern: eine leere Spule auf die Waage legen, dann *Einstellungen → Waage → Leere Spule wiegen*, einen Namen eingeben und speichern. Die Erweiterung behält den Wert (Materials nimmt ein Leergewicht nur beim Anlegen einer Spule an), und jede Station bietet ihn ab dann an; die Seite listet sie unter *Leergewichte*, wo sie sich löschen lassen. Höchstens 30.
 
 ## Station einrichten
 

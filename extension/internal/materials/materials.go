@@ -38,7 +38,21 @@ type Refusal struct {
 	Code   string `json:"code"`
 	Title  string `json:"title"`
 	Detail string `json:"detail"`
+	// Params are the refusal's own facts, such as "reason" and "state" of a
+	// tool Materials will not change.
+	Params map[string]any `json:"params"`
 }
+
+// Param reads one text parameter of the refusal, "" when there is none.
+func (r *Refusal) Param(name string) string {
+	s, _ := r.Params[name].(string)
+
+	return s
+}
+
+// ToolRefused is the code Materials answers a tool change its rules refuse
+// with; the reason is in the parameter "reason".
+const ToolRefused = "materials/TOOL_REFUSED"
 
 func (r *Refusal) Error() string {
 	if r.Detail != "" {
@@ -379,6 +393,16 @@ type Tool struct {
 	Active     bool        `json:"active"`
 	Assignment *Assignment `json:"assignment"`
 	Assign     string      `json:"assign"`
+	// Reported is what the printer reports loaded on the tool, nil when it
+	// reports nothing.
+	Reported *Reported `json:"reported"`
+}
+
+// Reported is the material a printer reports on a tool. Abbreviation is
+// empty for a tool reported empty.
+type Reported struct {
+	Abbreviation string `json:"abbreviation"`
+	Type         string `json:"type"`
 }
 
 // PrinterTools is GET /printers/{device}/tools.

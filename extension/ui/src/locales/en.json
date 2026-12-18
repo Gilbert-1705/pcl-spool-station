@@ -67,5 +67,17 @@
   "error.station/NO_PAIRING": "The station is not waiting to be paired (any more). Look at its screen for a new code.",
   "error.station/ALREADY_PAIRED": "The station is paired already.",
   "error.station/NOT_YOUR_PAIRING": "Only the person who paired this station can unpair it.",
-  "error.station/PAIRING_LOCKED": "Too many wrong codes. Pairing this station is blocked for ten minutes; it will then show a new code."
+  "error.station/PAIRING_LOCKED": "Too many wrong codes. Pairing this station is blocked for ten minutes; it will then show a new code.",
+  "empty.title": "Empty spool weights",
+  "empty.intro": "What the stations offer when a spool has no empty weight. Weigh an empty spool on a station (Settings, Scale, \"Weigh an empty spool\") to add one for every station.",
+  "empty.saved": "Weighed on a station",
+  "empty.none": "None yet.",
+  "empty.weighed": "on {station}, {at}",
+  "empty.delete": "Delete",
+  "empty.deleted": "Deleted: {name}",
+  "empty.presets": "From the module options",
+  "empty.option": "option",
+  "empty.presets_help": "These come from the module option empty_weights. A weighed spool of the same name takes their place.",
+  "error.station/TOO_MANY_EMPTY_WEIGHTS": "30 empty weights are saved. Delete one first.",
+  "error.station/UNKNOWN_EMPTY_WEIGHT": "This empty weight is gone already."
 }
