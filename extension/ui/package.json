@@ -1,6 +1,6 @@
 {
   "name": "pcl-spool-station-ui",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "The page of PCL Spool Station: every station live, and a way to send a spool to the scale.",
   "license": "MIT",
