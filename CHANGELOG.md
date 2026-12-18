@@ -34,6 +34,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Station screen: the colour of a spool stays in front of its name; a long name wraps beside it.
 - Station screen: the keyboard no longer covers the field it types into; the content ends above it and the field scrolls into view (calibration).
 - Station: without a scale the home screen says "Scale not found – check its cable" instead of showing 0 g. At start the serial console names whether the NAU7802 and the NFC reader answered and which I2C addresses answer on both buses.
+- Station: a tag write that fails names the block and the reason on the serial console (no answer, refused by the tag, e.g. a locked block, write error), and so does a failed read-back.
 - Station: the NFC reader starts. The ST25R3916 driver needed an interrupt line even on I2C and refused to start without one; the M5Stack Unit NFC has none. `tools/fetch_nfc.py` now applies a small patch to the pinned driver that polls the interrupt registers instead.
 - Station: a NAU7802 that the Adafruit library refuses at start (it insists on 0xF in the low nibble of the revision register) is started step by step instead; the log names the register values and the step that fails.
 - Station: the weight is shown and booked in whole grams and only moves when the filtered weight leaves the shown gram by more than 0.7 g; under 1 g it reads 0. Noise of a few tenths no longer makes the display flicker.

@@ -164,10 +164,32 @@ NfcReader::Event NfcReader::poll(std::uint32_t nowMs) {
   return Event::left;
 }
 
+// whyNot names an RFAL result for the log; the tag's own error codes arrive
+// mapped (a locked block comes back as "refused").
+static const char* whyNot(ReturnCode r) {
+  switch (r) {
+    case ERR_TIMEOUT: return "no answer";
+    case ERR_REQUEST: return "refused by the tag (locked block?)";
+    case ERR_WRITE: return "the tag could not write";
+    case ERR_NOTSUPP: return "command not supported";
+    case ERR_PROTO: return "protocol error";
+    case ERR_CRC: return "CRC error";
+    case ERR_FRAMING: return "framing error";
+    case ERR_RF_COLLISION: return "collision";
+    default: return "error";
+  }
+}
+
 bool NfcReader::writeBlock(int block, const std::uint8_t* data, int len) {
-  if (!present_ || block < 0 || block >= blocks_ || len != blockSize_) return false;
-  return nfc.rfalNfcvPollerWriteSingleBlock(kFlags, uid_, static_cast<std::uint8_t>(block), data,
-                                           static_cast<std::uint8_t>(len)) == ERR_NONE;
+  if (!present_ || block < 0 || block >= blocks_ || len != blockSize_) {
+    Serial.printf("[nfc] write block %d refused here (tag %s, %d blocks of %d bytes)\n", block,
+                  present_ ? "present" : "gone", blocks_, blockSize_);
+    return false;
+  }
+  const ReturnCode r = nfc.rfalNfcvPollerWriteSingleBlock(kFlags, uid_, static_cast<std::uint8_t>(block), data,
+                                                          static_cast<std::uint8_t>(len));
+  if (r != ERR_NONE) Serial.printf("[nfc] write block %d failed: %d, %s\n", block, static_cast<int>(r), whyNot(r));
+  return r == ERR_NONE;
 }
 
 bool NfcReader::readMemory(std::vector<std::uint8_t>& out) {
@@ -178,6 +200,7 @@ bool NfcReader::readMemory(std::vector<std::uint8_t>& out) {
       return true;
     }
   }
+  Serial.println("[nfc] reading the tag back failed three times");
   return false;
 }
 
