@@ -73,9 +73,12 @@ resources:
 
 | Option | Standard | Bedeutung |
 |---|---|---|
+| `firmware_public_key` | leer | Öffentlicher ECDSA-P-256-Schlüssel (PEM oder base64-DER), mit dem die Station-Firmware signiert ist. Leer schaltet Firmware-Uploads ab. |
 | `empty_weights` | Prusament (Karton) 193 g, Kunststoff 1 kg 250 g, Karton 1 kg 140 g | Leerspulengewichte, die die Station anbietet, wenn eine Spule keines hat, als Liste von `{label, grams}`. |
 
 Weitere lassen sich an der Station hinzufügen, ohne die Optionen zu ändern: eine leere Spule auf die Waage legen, dann *Einstellungen → Waage → Leere Spule wiegen*, einen Namen eingeben und speichern. Die Erweiterung behält den Wert (Materials nimmt ein Leergewicht nur beim Anlegen einer Spule an), und jede Station bietet ihn ab dann an; die Seite listet sie unter *Leergewichte*, wo sie sich löschen lassen. Höchstens 30.
+
+Firmware-Updates über die Seite brauchen bei der Installation zwei Freigaben: das Datenverzeichnis und die Upload-Route `PUT /stations/{id}/firmware` (bis 8 MiB). Einmal ein Schlüsselpaar mit `python3 firmware/tools/sign_firmware.py keygen …` erzeugen, den privaten Schlüssel aus dem Repository heraushalten und den ausgegebenen öffentlichen Schlüssel in `firmware_public_key` eintragen. Jeden Build mit `… sign --key … --version x.y.z firmware.bin out.pssfw` signieren und die `.pssfw` auf der Karte der Station hochladen; das kann nur die Person, die die Station gekoppelt hat. Die Seite der Station für Updates ist noch nicht gebaut.
 
 ## Station einrichten
 

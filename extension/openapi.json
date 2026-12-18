@@ -837,6 +837,115 @@
         ],
         "description": "Deletes a weight a station saved; the presets of the module options stay."
       }
+    },
+    "/stations/{id}/firmware": {
+      "put": {
+        "operationId": "pageUploadFirmware",
+        "summary": "Upload a signed firmware image for a station",
+        "description": "A file made by firmware/tools/sign_firmware.py: a header with version, size, SHA-256 and ECDSA P-256 signature, then the image. Checked against the option firmware_public_key, kept in the data directory and offered to the station. Only the person who paired the station.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "pageWithdrawFirmware",
+        "summary": "Withdraw the firmware offered to a station",
+        "description": "Only the person who paired the station.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "withdrawn"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        }
+      }
+    },
+    "/device/v1/firmware/chunk": {
+      "post": {
+        "operationId": "deviceFirmwareChunk",
+        "summary": "Fetch part of the offered firmware",
+        "description": "Up to 256 KiB of the image offered to the station, from an offset, as application/octet-stream.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "bytes of the image"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        }
+      }
+    },
+    "/device/v1/firmware/result": {
+      "post": {
+        "operationId": "deviceFirmwareResult",
+        "summary": "Report the result of a firmware update",
+        "description": "The version the station tried and whether it runs; a station running the offered version ends the offer.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        }
+      }
     }
   }
 }

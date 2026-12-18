@@ -42,7 +42,25 @@ require:
 calls:
   - com.github.aux.prusa3d.materials
 
+needs:
+  # One writable directory: firmware images uploaded on the page are kept
+  # there until every station they are offered to runs them.
+  data: true
+
+routes:
+  staged:
+    # A firmware image (about 1.5 MiB, at most 4 MiB) uploaded on the page.
+    # Only the person who paired the station may upload for it.
+    - method: PUT
+      path: /stations/{id}/firmware
+      max_mib: 8
+      title: Upload station firmware
+
 options:
+  - key: firmware_public_key
+    type: string
+    default: ""
+    summary: ECDSA P-256 public key the station firmware is signed with (PEM or base64 DER). Empty turns firmware uploads off.
   - key: empty_weights
     type: list
     default: '[{"label":"Prusament (cardboard)","grams":193},{"label":"Plastic 1 kg","grams":250},{"label":"Cardboard 1 kg","grams":140}]'

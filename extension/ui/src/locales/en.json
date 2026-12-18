@@ -79,5 +79,17 @@
   "empty.option": "option",
   "empty.presets_help": "These come from the module option empty_weights. A weighed spool of the same name takes their place.",
   "error.station/TOO_MANY_EMPTY_WEIGHTS": "30 empty weights are saved. Delete one first.",
-  "error.station/UNKNOWN_EMPTY_WEIGHT": "This empty weight is gone already."
+  "error.station/UNKNOWN_EMPTY_WEIGHT": "This empty weight is gone already.",
+  "firmware.title": "Firmware update",
+  "firmware.offer": "Offered: {version} ({size} MiB). The station asks before it installs it.",
+  "firmware.withdraw": "Withdraw",
+  "firmware.ok": "Runs {version} since {at}.",
+  "firmware.failed": "Update to {version} failed: {reason}. The station kept its firmware.",
+  "firmware.upload": "Upload a signed image (.pssfw):",
+  "firmware.help": "Made with firmware/tools/sign_firmware.py and checked against the option firmware_public_key. Only you, who paired this station, can update it.",
+  "firmware.offered": "{version} is offered to {station}.",
+  "error.station/FIRMWARE_UNAVAILABLE": "Firmware uploads are not set up: grant the extension its data directory and the upload route (Settings, Extensions, Spool Station).",
+  "error.station/FIRMWARE_KEY_MISSING": "No firmware key is configured: set the option firmware_public_key.",
+  "error.station/BAD_FIRMWARE": "The firmware image was refused: {detail}",
+  "error.station/NO_FIRMWARE_OFFER": "No firmware is offered to this station."
 }

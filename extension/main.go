@@ -82,14 +82,19 @@ func run() error {
 				Serves:   []wirerpc.Method{wirerpc.MethodConfigure},
 			}, openapi)
 		},
-		wirerpc.MethodConfigure: wirerpc.Configure(func(_ context.Context, held station.Settings) error {
+		wirerpc.MethodConfigure: wirerpc.ConfigureGranted(func(_ context.Context, held station.Settings, grants wirerpc.Grants) error {
 			for _, w := range held.EmptyWeights {
 				if w.Grams <= 0 || w.Grams >= 2000 || w.Label == "" {
 					return fmt.Errorf("empty_weights: %q with %v g is not a spool weight", w.Label, w.Grams)
 				}
 			}
 
+			if _, err := station.ParseFirmwareKey(held.FirmwarePublicKey); err != nil {
+				return err
+			}
+
 			svc.Configure(held)
+			svc.SetDataDir(grants.Data)
 
 			return nil
 		}),

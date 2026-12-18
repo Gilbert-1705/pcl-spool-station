@@ -4,6 +4,7 @@ package station
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -39,6 +40,9 @@ type EmptyWeight struct {
 // Settings are the module options.
 type Settings struct {
 	EmptyWeights []EmptyWeight `json:"empty_weights"`
+	// FirmwarePublicKey is the ECDSA P-256 public key firmware images are
+	// signed with, as PEM or base64 DER. Empty: no firmware uploads.
+	FirmwarePublicKey string `json:"firmware_public_key"`
 }
 
 // DefaultSettings are used until the host configures the module.
@@ -112,6 +116,8 @@ type Service struct {
 	plans     map[string]*plan
 	pendings  map[string]*pending
 	lockouts  map[string]lockout
+	dataDir   string           // the data directory the operator granted, or ""
+	fwKey     *ecdsa.PublicKey // from Settings.FirmwarePublicKey, nil for none
 }
 
 // New builds a service.
@@ -139,8 +145,11 @@ func (s *Service) Configure(set Settings) {
 		set.EmptyWeights = DefaultSettings().EmptyWeights
 	}
 
+	key, _ := ParseFirmwareKey(set.FirmwarePublicKey) // checked in Configure of main.go
+
 	s.mu.Lock()
 	s.settings = set
+	s.fwKey = key
 	s.mu.Unlock()
 }
 
@@ -239,6 +248,8 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /device/v1/skins/{id}", s.deviceSkin)
 	mux.HandleFunc("PATCH /device/v1/station", s.devicePrefs)
 	mux.HandleFunc("POST /device/v1/empty-weights", s.deviceSaveEmpty)
+	mux.HandleFunc("POST /device/v1/firmware/chunk", s.deviceFirmwareChunk)
+	mux.HandleFunc("POST /device/v1/firmware/result", s.deviceFirmwareResult)
 
 	mux.HandleFunc("GET /stations", s.pageStations)
 	mux.HandleFunc("PATCH /stations/{id}", s.pageRename)
@@ -255,6 +266,8 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("DELETE /skins/{id}", s.pageDelete("skin"))
 	mux.HandleFunc("GET /empty-weights", s.pageEmpty)
 	mux.HandleFunc("DELETE /empty-weights/{id}", s.pageDeleteEmpty)
+	mux.HandleFunc(FirmwareUploadMethod+" "+FirmwareUploadPath, s.pageUploadFirmware)
+	mux.HandleFunc("DELETE /stations/{id}/firmware", s.pageWithdrawFirmware)
 
 	return guard(mux)
 }

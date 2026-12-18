@@ -12,9 +12,10 @@ import (
 // StationView is one station as the page lists it.
 type StationView struct {
 	Record
-	Live      *Live       `json:"live"`
-	Selection *Selection  `json:"selection"`
-	Pairing   PairingView `json:"pairing"`
+	Live      *Live         `json:"live"`
+	Selection *Selection    `json:"selection"`
+	Pairing   PairingView   `json:"pairing"`
+	Update    *firmwareView `json:"update,omitempty"`
 }
 
 func (s *Service) pageStations(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +35,10 @@ func (s *Service) pageStations(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		v := StationView{Record: rec, Pairing: s.pairingView(r.Context(), rec.ID, routesapi.PrincipalOf(r))}
+		v := StationView{
+			Record: rec, Pairing: s.pairingView(r.Context(), rec.ID, routesapi.PrincipalOf(r)),
+			Update: s.firmwareViewOf(r.Context(), rec.ID),
+		}
 
 		s.mu.Lock()
 		if l, ok := s.live[rec.ID]; ok {

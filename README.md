@@ -73,9 +73,12 @@ resources:
 
 | Option | Default | Meaning |
 |---|---|---|
+| `firmware_public_key` | empty | ECDSA P-256 public key (PEM or base64 DER) station firmware is signed with. Empty turns firmware uploads off. |
 | `empty_weights` | Prusament (cardboard) 193 g, Plastic 1 kg 250 g, Cardboard 1 kg 140 g | Empty spool weights the station offers when a spool has none, as a list of `{label, grams}`. |
 
 More can be added on a station without editing the options: put an empty spool on the scale, then *Settings → Scale → Weigh an empty spool*, give it a name and save. The extension keeps it (Materials takes an empty weight only when a spool is made) and every station offers it from then on; the page lists them under *Empty spool weights*, where they can be deleted. At most 30.
+
+Firmware updates through the page need two approvals at install: the data directory and the upload route `PUT /stations/{id}/firmware` (up to 8 MiB). Make a key pair once with `python3 firmware/tools/sign_firmware.py keygen …`, keep the private key out of the repository, and put the printed public key into `firmware_public_key`. Sign each build with `… sign --key … --version x.y.z firmware.bin out.pssfw` and upload the `.pssfw` on the station's card; only the person who paired the station can. The station side of updates is not built yet.
 
 ## Set up the station
 
