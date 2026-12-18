@@ -8,6 +8,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/semphr.h>
+#include <Preferences.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -22,6 +23,7 @@
 #include "hal/board.hpp"
 #include "hal/display.hpp"
 #include "hal/nfc.hpp"
+#include "hal/ota.hpp"
 #include "hal/scale.hpp"
 #include "net/pcl_client.hpp"
 #include "net/portal.hpp"
@@ -123,6 +125,77 @@ void rekey() {
   client.setPairing(config.stationKey, status.pairCode);
 }
 
+// ---- Firmware updates ----
+//
+// The version being installed is kept in NVS before the restart. The first
+// answer of the server after the start proves the new firmware (network,
+// TLS, key); then it is kept and the outcome reported. Without that answer
+// within kProveMs the bootloader goes back to the previous firmware, which
+// finds the version it did not become and reports "rolled_back".
+
+constexpr std::uint32_t kProveMs = 180000;
+bool proving = false;  // this firmware runs for the first time after an update
+
+std::string pendingUpdate() {
+  Preferences p;
+  if (!p.begin("pss-ota", true)) return "";
+  const std::string v = p.getString("pending", "").c_str();
+  p.end();
+  return v;
+}
+
+void setPendingUpdate(const std::string& version) {
+  Preferences p;
+  if (!p.begin("pss-ota", false)) return;
+  if (version.empty()) {
+    p.remove("pending");
+  } else {
+    p.putString("pending", version.c_str());
+  }
+  p.end();
+}
+
+// reportUpdate tells the server what became of the last update, once the
+// station is online again.
+void reportUpdate() {
+  const std::string pending = pendingUpdate();
+  if (pending.empty()) return;
+  const bool ok = pending == PSS_VERSION;
+  if (!client.firmwareResult(pending, ok, ok ? "" : "rolled_back")) return;  // the next answer tries again
+  setPendingUpdate("");
+  flow->say(ok ? T::update_done : T::update_rolled_back, pending, !ok);
+}
+
+void installUpdate() {
+  const std::optional<FirmwareOffer> offer = flow->view().update;
+  if (!offer) return;
+  FlashSlot slot;
+  FirmwareCrypto crypto;
+  Problem problem;
+  Serial.printf("[ota] installing %s (%lld bytes)\n", offer->version.c_str(), static_cast<long long>(offer->size));
+  flow->updateProgress(0);
+  publish();
+  const OtaOutcome out = runOta(*offer, PSS_VERSION, client, slot, crypto,
+                                [](int percent) {
+                                  flow->updateProgress(percent);
+                                  publish();
+                                },
+                                problem);
+  if (out == OtaOutcome::ok) {
+    setPendingUpdate(offer->version);
+    Serial.println("[ota] written and checked, restarting");
+    restartSoon();
+    return;
+  }
+  Serial.printf("[ota] failed: %s %s\n", otaReason(out), problem.detail.c_str());
+  flow->updateProgress(-1);
+  client.firmwareResult(offer->version, false, otaReason(out));
+  // An image that is wrong stays wrong: it is not offered on the screen
+  // again. A broken connection or a flash error may be tried again.
+  if (out != OtaOutcome::network && out != OtaOutcome::write) flow->putOffUpdate();
+  flow->say(T::update_failed, otaReason(out), true);
+}
+
 void portalSaved(const Config& c) {
   Config merged = c;
   merged.cal = scale.calibration();
@@ -205,6 +278,8 @@ void handle(const Action& a) {
       rekey();
       connected = false;
       break;
+    case Act::install_update: installUpdate(); break;
+    case Act::decline_update: f.putOffUpdate(); break;
   }
 }
 
@@ -236,6 +311,13 @@ void worker(void*) {
         if (!connected && now - lastHello >= 3000) {
           lastHello = now;
           connected = flow->connect();
+          if (connected) {
+            if (proving) {
+              proving = false;
+              otaMarkValid();
+            }
+            reportUpdate();
+          }
         }
         if (connected) flow->tick(now, scale.grams(), scale.steady());
       } else {
@@ -248,6 +330,8 @@ void worker(void*) {
         }
       }
     }
+
+    if (proving && now > kProveMs) otaRollback();
 
     portalLoop();
 
@@ -335,6 +419,9 @@ void appStart() {
   assets.begin();
   bootProgress(65);
   flow = new Flow(client, reader, assets);
+  flow->setRunning(PSS_VERSION);
+  proving = otaPendingVerify();
+  if (proving) Serial.println("[ota] new firmware: kept after the first answer of the server");
   flow->setAutoBook(config.autoBook);
   flow->onPrefs = [](const std::string& lang, const std::string& skin, bool pending) {
     if (config.lang == lang && config.skin == skin && config.prefsPending == pending) return;

@@ -78,7 +78,7 @@ resources:
 
 More can be added on a station without editing the options: put an empty spool on the scale, then *Settings → Scale → Weigh an empty spool*, give it a name and save. The extension keeps it (Materials takes an empty weight only when a spool is made) and every station offers it from then on; the page lists them under *Empty spool weights*, where they can be deleted. At most 30.
 
-Firmware updates through the page need two approvals at install: the data directory and the upload route `PUT /stations/{id}/firmware` (up to 8 MiB). Make a key pair once with `python3 firmware/tools/sign_firmware.py keygen …`, keep the private key out of the repository, and put the printed public key into `firmware_public_key`. Sign each build with `… sign --key … --version x.y.z firmware.bin out.pssfw` and upload the `.pssfw` on the station's card; only the person who paired the station can. The station side of updates is not built yet.
+Firmware updates through the page need two approvals at install: the data directory and the upload route `PUT /stations/{id}/firmware` (up to 8 MiB). Make a key pair once with `python3 firmware/tools/sign_firmware.py keygen …`, keep the private key out of the repository, and put the printed public key into `firmware_public_key`. Sign each build with `… sign --key … --version x.y.z firmware.bin out.pssfw` and upload the `.pssfw` on the station's card; only the person who paired the station can. The firmware takes updates only if it was built with the public key: the build reads it from `PSS_FIRMWARE_KEY_FILE` or `~/firmware-signing.pub` (a build without it runs normally and refuses every update). The station shows *Update x.y.z* on its start screen and installs only after a tap; it checks SHA-256 and signature before it boots the new image, and goes back to the previous firmware if the new one gets no answer from the server within three minutes.
 
 ## Set up the station
 
@@ -121,7 +121,7 @@ Go 1.26, Node 22, pnpm 11, Python 3 and PlatformIO 6.1 are needed.
 - The hardware test is still running (see the status above).
 - A pinned fingerprint has to be entered again when the server's certificate changes (for example a renewed Let's Encrypt certificate); a CA certificate avoids that.
 - The API token is kept in the ESP32's NVS without flash encryption. Someone with the station in hand can read it; use a token for this station only and revoke it when the station is lost. Flash encryption is left out on purpose: it burns eFuses for good, a mistake can make the board unusable, and the station could no longer be flashed over USB.
-- Planned: firmware updates through Prusa Connect Local (upload on the page, signed images, the previous version comes back if the new one does not start), hardware status on the page, setting a location while weighing.
+- Planned: hardware status on the page, setting a location while weighing.
 
 ## Credits
 

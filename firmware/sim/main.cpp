@@ -402,6 +402,20 @@ const std::vector<Scene>& scenes() {
          v.message = Message{T::err_tool_loaded, "PLA", true};
        }},
       {"home-saved", [](View& v, Status&) { v.message = Message{T::spool_booked, "640", false}; }},
+      {"home-update", [](View& v, Status&) {
+         FirmwareOffer o;
+         o.version = "0.2.2";
+         o.size = 1534976;
+         v.update = o;
+       }},
+      {"home-update-ask", [](View& v, Status&) {
+         FirmwareOffer o;
+         o.version = "0.2.2";
+         o.size = 1534976;
+         v.update = o;
+       }, false, "Update 0.2.2"},
+      {"home-updating", [](View& v, Status&) { v.updatePercent = 42; }},
+      {"home-update-failed", [](View& v, Status&) { v.message = Message{T::update_failed, "signature", true}; }},
       {"materials",
        [](View& v, Status&) {
          v.screen = Screen::materials;

@@ -94,11 +94,23 @@ bool parseHello(const std::string& json, Hello& out) {
   return !out.name.empty();
 }
 
-bool parseState(const std::string& json, std::optional<Selection>& selection, std::optional<Prefs>& prefs) {
+bool parseState(const std::string& json, std::optional<Selection>& selection, std::optional<Prefs>& prefs,
+                std::optional<FirmwareOffer>* firmware) {
   JsonDocument doc;
   if (deserializeJson(doc, json)) return false;
   selection.reset();
   prefs.reset();
+  if (firmware != nullptr) {
+    firmware->reset();
+    if (doc["firmware"].is<JsonObjectConst>()) {
+      FirmwareOffer o;
+      o.version = str(doc["firmware"]["version"]);
+      o.size = doc["firmware"]["size"] | static_cast<std::int64_t>(0);
+      o.sha256 = str(doc["firmware"]["sha256"]);
+      o.signature = str(doc["firmware"]["signature"]);
+      *firmware = o;
+    }
+  }
   if (doc["selection"].is<JsonObjectConst>()) {
     Selection s;
     s.kind = str(doc["selection"]["kind"]);
@@ -285,6 +297,23 @@ std::string weighBody(const std::string& station, float grossG, float emptyG) {
     d["station"] = station;
     d["gross_g"] = grossG;
     if (emptyG > 0) d["empty_g"] = emptyG;
+  });
+}
+
+std::string resultBody(const std::string& station, const std::string& version, bool ok, const std::string& reason) {
+  return build([&](JsonDocument& d) {
+    d["station"] = station;
+    d["version"] = version;
+    d["ok"] = ok;
+    d["reason"] = reason;
+  });
+}
+
+std::string chunkBody(const std::string& station, const std::string& sha256, std::int64_t offset) {
+  return build([&](JsonDocument& d) {
+    d["station"] = station;
+    d["sha256"] = sha256;
+    d["offset"] = offset;
   });
 }
 

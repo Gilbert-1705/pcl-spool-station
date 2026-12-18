@@ -75,6 +75,15 @@ struct Prefs {
   std::string skinRev;
 };
 
+// FirmwareOffer is what the answer to a state post carries when the page
+// offers this station a firmware image (core/ota.hpp).
+struct FirmwareOffer {
+  std::string version;
+  std::int64_t size = 0;
+  std::string sha256;     // 64 lowercase hex digits
+  std::string signature;  // base64 of an ECDSA P-256 signature (DER)
+};
+
 struct Hello {
   std::string name;
   Prefs prefs;
@@ -138,7 +147,11 @@ bool parseTag(const std::string& json, TagView& out);
 bool parseHello(const std::string& json, Hello& out);
 // parseState reads the answer to a state post: a waiting selection and the
 // station's prefs, both optional.
-bool parseState(const std::string& json, std::optional<Selection>& selection, std::optional<Prefs>& prefs);
+// firmware, when given, gets a firmware image the page offers.
+bool parseState(const std::string& json, std::optional<Selection>& selection, std::optional<Prefs>& prefs,
+                std::optional<FirmwareOffer>* firmware = nullptr);
+std::string resultBody(const std::string& station, const std::string& version, bool ok, const std::string& reason);
+std::string chunkBody(const std::string& station, const std::string& sha256, std::int64_t offset);
 bool parsePrefs(const std::string& json, Prefs& out);
 bool parseAssets(const std::string& json, Assets& out);
 bool parseMaterialPage(const std::string& json, Page& out);

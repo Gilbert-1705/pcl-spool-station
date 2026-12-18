@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "core/codec.hpp"
+#include "core/ota.hpp"
 
 namespace pss {
 
@@ -377,11 +378,35 @@ void Flow::tick(std::uint32_t nowMs, float grossG, bool stable) {
   postedScreen_ = view_.screen;
 
   if (r.value->prefs && !prefsPending_) applyPrefs(*r.value->prefs);
+  takeOffer(r.value->firmware);
 
   const auto& sel = r.value->selection;
   if (sel && sel->kind == "spool" && sel->spoolId > 0 && view_.screen != Screen::writing) {
     loadSpool(sel->spoolId);
   }
+}
+
+void Flow::takeOffer(const std::optional<FirmwareOffer>& offer) {
+  std::optional<FirmwareOffer> next;
+  if (offer && offer->version != putOff_ && versionNewer(offer->version, running_) && offerValid(*offer)) next = offer;
+  const bool same = next.has_value() == view_.update.has_value() &&
+                    (!next || (next->version == view_.update->version && next->sha256 == view_.update->sha256));
+  if (same) return;
+  view_.update = next;
+  changed();
+}
+
+void Flow::putOffUpdate() {
+  if (!view_.update) return;
+  putOff_ = view_.update->version;
+  view_.update.reset();
+  changed();
+}
+
+void Flow::updateProgress(int percent) {
+  if (view_.updatePercent == percent) return;
+  view_.updatePercent = percent;
+  changed();
 }
 
 void Flow::tagArrived(const std::string& uid, const std::vector<std::uint8_t>& memory) {

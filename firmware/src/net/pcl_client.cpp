@@ -5,6 +5,7 @@
 #include <HTTPClient.h>
 #include <sys/time.h>
 
+#include <algorithm>
 #include <ctime>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -56,7 +57,8 @@ void PclClient::configure(const std::string& server, const std::string& token, c
   tls_ = tls;
 }
 
-PclClient::Answer PclClient::request(const char* method, const std::string& path, const std::string& body) {
+PclClient::Answer PclClient::request(const char* method, const std::string& path, const std::string& body,
+                                     const ChunkSink* sink) {
   Answer a;
   if (WiFi.status() != WL_CONNECTED || base_.empty()) return a;
 
@@ -131,7 +133,34 @@ PclClient::Answer PclClient::request(const char* method, const std::string& path
 
   const int status =
       http.sendRequest(method, reinterpret_cast<std::uint8_t*>(const_cast<char*>(sent.data())), sent.size());
-  if (status > 0) {
+  if (status > 0 && sink != nullptr && status == 200) {
+    // A firmware chunk: hand it over in pieces, never all in RAM.
+    a.status = status;
+    takeTime(std::string(http.header("Date").c_str()));
+    const int length = http.getSize();
+    WiFiClient* stream = http.getStreamPtr();
+    std::uint8_t piece[2048];
+    long handed = 0;
+    std::uint32_t quietSince = millis();
+    while (stream != nullptr && (length < 0 || handed < length)) {
+      const int ready = stream->available();
+      if (ready <= 0) {
+        if (!http.connected() || millis() - quietSince > 8000) break;
+        delay(2);
+        continue;
+      }
+      const int n = stream->readBytes(piece, std::min<int>(ready, static_cast<int>(sizeof piece)));
+      if (n <= 0) break;
+      quietSince = millis();
+      if (!(*sink)(piece, static_cast<std::size_t>(n))) {
+        handed = -1;
+        break;
+      }
+      handed += n;
+    }
+    a.streamed = (length >= 0 && handed != length) ? (handed > 0 ? handed : -1) : handed;
+    if (length >= 0 && handed >= 0 && handed != length) a.why = "image cut off";
+  } else if (status > 0) {
     a.status = status;
     a.body = std::string(http.getString().c_str());
     takeTime(std::string(http.header("Date").c_str()));
@@ -174,7 +203,7 @@ Result<StateAnswer> PclClient::state(float grossG, bool stable, const std::strin
                                      std::int64_t spoolId) {
   const Answer a = request("POST", "/device/v1/state", stateBody(station_, grossG, stable, tagUid, screen, spoolId));
   StateAnswer s;
-  if (a.status != 200 || !parseState(a.body, s.selection, s.prefs)) return Result<StateAnswer>::fail(problemOf(a));
+  if (a.status != 200 || !parseState(a.body, s.selection, s.prefs, &s.firmware)) return Result<StateAnswer>::fail(problemOf(a));
   return Result<StateAnswer>::ok(s);
 }
 
@@ -197,6 +226,22 @@ Result<std::vector<EmptyWeight>> PclClient::saveEmptyWeight(const std::string& l
   std::vector<EmptyWeight> out;
   if (a.status != 200 || !parseEmptyWeights(a.body, out)) return Result<std::vector<EmptyWeight>>::fail(problemOf(a));
   return Result<std::vector<EmptyWeight>>::ok(out);
+}
+
+Result<bool> PclClient::firmwareResult(const std::string& version, bool ok, const std::string& reason) {
+  const Answer a = request("POST", "/device/v1/firmware/result", resultBody(station_, version, ok, reason));
+  if (a.status != 200) return Result<bool>::fail(problemOf(a));
+  return Result<bool>::ok(true);
+}
+
+long PclClient::fetch(const std::string& sha256, std::int64_t offset, const ChunkSink& sink, Problem& problem) {
+  const Answer a = request("POST", "/device/v1/firmware/chunk", chunkBody(station_, sha256, offset), &sink);
+  if (a.status != 200) {
+    problem = problemOf(a);
+    return -1;
+  }
+  if (a.streamed <= 0) problem = Problem{"net", a.why.empty() ? "image cut off" : a.why, 200, -1};
+  return a.streamed;
 }
 
 Result<std::string> PclClient::file(const std::string& path) {

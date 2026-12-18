@@ -78,7 +78,7 @@ resources:
 
 Weitere lassen sich an der Station hinzufügen, ohne die Optionen zu ändern: eine leere Spule auf die Waage legen, dann *Einstellungen → Waage → Leere Spule wiegen*, einen Namen eingeben und speichern. Die Erweiterung behält den Wert (Materials nimmt ein Leergewicht nur beim Anlegen einer Spule an), und jede Station bietet ihn ab dann an; die Seite listet sie unter *Leergewichte*, wo sie sich löschen lassen. Höchstens 30.
 
-Firmware-Updates über die Seite brauchen bei der Installation zwei Freigaben: das Datenverzeichnis und die Upload-Route `PUT /stations/{id}/firmware` (bis 8 MiB). Einmal ein Schlüsselpaar mit `python3 firmware/tools/sign_firmware.py keygen …` erzeugen, den privaten Schlüssel aus dem Repository heraushalten und den ausgegebenen öffentlichen Schlüssel in `firmware_public_key` eintragen. Jeden Build mit `… sign --key … --version x.y.z firmware.bin out.pssfw` signieren und die `.pssfw` auf der Karte der Station hochladen; das kann nur die Person, die die Station gekoppelt hat. Die Seite der Station für Updates ist noch nicht gebaut.
+Firmware-Updates über die Seite brauchen bei der Installation zwei Freigaben: das Datenverzeichnis und die Upload-Route `PUT /stations/{id}/firmware` (bis 8 MiB). Einmal ein Schlüsselpaar mit `python3 firmware/tools/sign_firmware.py keygen …` erzeugen, den privaten Schlüssel aus dem Repository heraushalten und den ausgegebenen öffentlichen Schlüssel in `firmware_public_key` eintragen. Jeden Build mit `… sign --key … --version x.y.z firmware.bin out.pssfw` signieren und die `.pssfw` auf der Karte der Station hochladen; das kann nur die Person, die die Station gekoppelt hat. Die Firmware nimmt Updates nur an, wenn sie mit dem öffentlichen Schlüssel gebaut wurde: Der Build liest ihn aus `PSS_FIRMWARE_KEY_FILE` oder `~/firmware-signing.pub` (ohne ihn läuft sie normal und lehnt jedes Update ab). Die Station zeigt auf dem Startbildschirm *Update x.y.z* und installiert erst nach einem Tipp; sie prüft SHA-256 und Signatur, bevor sie das neue Image startet, und kehrt zur vorherigen Firmware zurück, wenn die neue innerhalb von drei Minuten keine Antwort vom Server bekommt.
 
 ## Station einrichten
 
@@ -121,7 +121,7 @@ Benötigt werden Go 1.26, Node 22, pnpm 11, Python 3 und PlatformIO 6.1.
 - Der Hardwaretest läuft noch (siehe Stand oben).
 - Ein hinterlegter Fingerabdruck muss neu eingetragen werden, wenn sich das Zertifikat des Servers ändert (zum Beispiel ein erneuertes Let's-Encrypt-Zertifikat); ein CA-Zertifikat vermeidet das.
 - Der API-Token liegt im NVS des ESP32 ohne Flash-Verschlüsselung. Wer die Station in der Hand hat, kann ihn auslesen; deshalb einen eigenen Token nur für die Station verwenden und ihn bei Verlust widerrufen. Auf Flash-Verschlüsselung wird bewusst verzichtet: Sie brennt eFuses unwiderruflich, ein Fehler kann das Board unbrauchbar machen, und die Station ließe sich nicht mehr per USB flashen.
-- Geplant: Firmware-Updates über Prusa Connect Local (Upload auf der Seite, signierte Images, startet die neue Version nicht, kommt die vorherige zurück), Hardwarezustand auf der Seite, Lagerort beim Wiegen setzen.
+- Geplant: Hardwarezustand auf der Seite, Lagerort beim Wiegen setzen.
 
 ## Credits
 
