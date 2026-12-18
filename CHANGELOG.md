@@ -24,6 +24,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - The station checks the certificate of an `https://` server: against a pinned SHA-256 fingerprint or a CA certificate entered in the setup. Without either it sends nothing and shows the fingerprint it saw, under Settings and in the setup form. Not checking is an option that has to be ticked ("Do not check the certificate"). Until 0.2.0 any certificate was accepted.
 
 ### Fixed
+- Station: a slot Prusa Connect refuses says why and what to do, instead of "the material on this tool cannot be changed now": another material loaded (and which, e.g. "The printer has PLA loaded. Change the filament on the printer first."), no filament, printing, busy, or a spool the printer read off its NFC tag. The module passes the reason of Materials' tool rules on as its own codes (`station/TOOL_*`).
 - Station setup: the server address is taken as typed by a phone keyboard. Scheme and host are lowercased, spaces and trailing slashes removed; the form field no longer capitalizes or autocorrects (also the Wi-Fi name). Before, `Https://…` was refused.
 - Station screen: "back" from Language and look returns to where it was opened. From the setup screen it went to the settings and then to the pairing screen, so the setup screen with the Wi-Fi password could not be reached again.
 - Station screen: long texts wrap at the screen width instead of being cut off (setup, pairing and settings hints).

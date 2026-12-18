@@ -28,6 +28,9 @@ type fakeMaterials struct {
 	spools   []materials.Spool
 	tools    map[string]*materials.Tool
 	refuse   map[string]int // "METHOD path" → status
+	// toolRule makes the tool routes answer materials/TOOL_REFUSED with
+	// these params, as Materials' tool rules do.
+	toolRule map[string]any
 	calls    []string
 	nextID   int64
 	material materials.Detail
@@ -71,6 +74,13 @@ func (f *fakeMaterials) Call(_ context.Context, p routesapi.CallParams) (routesa
 
 	if p.Module != materials.Namespace {
 		return routesapi.Response{}, routesapi.ErrCallNotDeclared
+	}
+
+	if f.toolRule != nil && p.Method == "PUT" && strings.HasPrefix(p.Path, "/printers/mk1/tools/") {
+		body, _ := json.Marshal(map[string]any{"status": 409, "code": "materials/TOOL_REFUSED",
+			"title": "the material on this tool cannot be changed now", "params": f.toolRule})
+
+		return routesapi.Response{Status: 409, Body: body}, nil
 	}
 
 	if status, ok := f.refuse[key]; ok {
@@ -444,6 +454,33 @@ func TestAssignAndRefusalIsPassedOn(t *testing.T) {
 	code, out = r.do("POST", "/device/v1/spools/7/assign", map[string]any{"printer": "mk1", "tool": "slot-1"})
 	if code != 502 || out["code"] != CodeMaterialsRefused || out["detail"] != "The printer is printing" {
 		t.Errorf("refusal %d %v", code, out)
+	}
+}
+
+func TestToolRefusalsGetTheirOwnCodes(t *testing.T) {
+	r := newRig(t)
+	r.fake.tools["slot-1"].Reported = &materials.Reported{Abbreviation: "PLA", Type: "PLA"}
+
+	cases := []struct {
+		rule   map[string]any
+		code   string
+		detail string
+	}{
+		{map[string]any{"reason": "reported-loaded", "state": "IDLE"}, CodeToolLoaded, "PLA"},
+		{map[string]any{"reason": "printing", "state": "PRINTING"}, CodeToolPrinting, ""},
+		{map[string]any{"reason": "busy", "state": "ATTENTION"}, CodeToolBusy, "ATTENTION"},
+		{map[string]any{"reason": "reported-empty", "state": "IDLE"}, CodeToolEmpty, ""},
+		{map[string]any{"reason": "nfc", "state": "IDLE"}, CodeToolFromNFC, ""},
+		{map[string]any{"reason": "something-new"}, CodeMaterialsRefused, "the material on this tool cannot be changed now"},
+	}
+
+	for _, c := range cases {
+		r.fake.toolRule = c.rule
+
+		code, out := r.do("POST", "/device/v1/spools/8/assign", map[string]any{"printer": "mk1", "tool": "slot-1"})
+		if out["code"] != c.code || (out["detail"] != nil && out["detail"] != c.detail) || (out["detail"] == nil && c.detail != "") {
+			t.Errorf("%v: %d %v", c.rule, code, out)
+		}
 	}
 }
 

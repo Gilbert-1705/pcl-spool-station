@@ -32,7 +32,28 @@ const (
 	CodeNotYourPairing      = "station/NOT_YOUR_PAIRING"
 	CodePairingLocked       = "station/PAIRING_LOCKED"
 	CodeStoreUnavailable    = "station/STORE_UNAVAILABLE"
+	// The reasons Materials refuses to change a tool, one code each so the
+	// station can say what to do. TOOL_LOADED carries the reported material
+	// in detail, TOOL_BUSY the printer's state.
+	CodeToolPrinting = "station/TOOL_PRINTING"
+	CodeToolBusy     = "station/TOOL_BUSY"
+	CodeToolLoaded   = "station/TOOL_LOADED"
+	CodeToolEmpty    = "station/TOOL_EMPTY"
+	CodeToolFromNFC  = "station/TOOL_FROM_NFC"
 )
+
+// toolCodes maps the reasons of Materials' tool rules (PCL 0.1.0-beta.3,
+// extensions/materials/internal/assign) to the station's codes. A reason not
+// listed stays a MATERIALS_REFUSED.
+//
+//nolint:gochecknoglobals // a closed table read at run time, never written.
+var toolCodes = map[string]struct{ code, title string }{
+	"printing":        {CodeToolPrinting, "The printer is printing"},
+	"busy":            {CodeToolBusy, "The printer is busy"},
+	"reported-loaded": {CodeToolLoaded, "The printer reports another material loaded"},
+	"reported-empty":  {CodeToolEmpty, "The printer reports no filament loaded"},
+	"nfc":             {CodeToolFromNFC, "The printer read this spool off its NFC tag"},
+}
 
 // Problem is an RFC 9457 problem+json body.
 type Problem struct {

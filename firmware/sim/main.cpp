@@ -396,6 +396,11 @@ const std::vector<Scene>& scenes() {
          v.online = false;
          v.message = Message{T::err_network, "192.0.2.10:443, no connection", true};
        }},
+      {"spool-slot-refused",
+       [spoolScene](View& v, Status& s) {
+         spoolScene(v, s);
+         v.message = Message{T::err_tool_loaded, "PLA", true};
+       }},
       {"home-saved", [](View& v, Status&) { v.message = Message{T::spool_booked, "640", false}; }},
       {"materials",
        [](View& v, Status&) {

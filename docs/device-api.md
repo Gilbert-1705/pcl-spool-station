@@ -237,6 +237,11 @@ Answers the prefs as above; `station/UNKNOWN_ASSET` for an unknown code or id.
 | `station/PLAN_EXPIRED` | 409 | read the tag again |
 | `station/MATERIALS_UNAVAILABLE` | 503 | Materials is not installed or not running |
 | `station/MATERIALS_REFUSED` | 502 | Materials' own `title` is passed on in `detail` |
+| `station/TOOL_LOADED` | 409 | assign: the printer reports another material on the tool; `detail` names it (empty when it could not be read). Change the filament on the printer first |
+| `station/TOOL_EMPTY` | 409 | assign: the printer reports no filament on the tool |
+| `station/TOOL_PRINTING` | 409 | assign or unassign: the printer is printing |
+| `station/TOOL_BUSY` | 409 | assign or unassign: the printer is busy or in a state the rules do not trust; `detail` is the state |
+| `station/TOOL_FROM_NFC` | 409 | assign: the printer read the spool in this tool off its NFC tag |
 | `station/STORE_UNAVAILABLE` | 503 | the server's record store did not answer (generic error on the station) |
 | `station/UNKNOWN_ASSET` | 404 | no such language or skin |
 | `station/BAD_FILE` | 400 | (page only) an uploaded file cannot be used; `params.problems` lists the texts |

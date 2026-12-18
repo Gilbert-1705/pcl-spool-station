@@ -277,7 +277,10 @@ bool Flow::pairingProblem(const Problem& p) {
 void Flow::fail(const Problem& p) {
   if (pairingProblem(p)) return;
   view_.busy = false;
-  view_.message = Message{errorKey(p.code), p.detail, true};
+  T key = errorKey(p.code);
+  // A text with a gap for the detail reads wrong without one.
+  if (key == T::err_tool_loaded && p.detail.empty()) key = T::err_tool_loaded_other;
+  view_.message = Message{key, p.detail, true};
   if (p.code == "net" || p.code == "tls") view_.online = false;
   changed();
 }

@@ -245,6 +245,7 @@ struct FakeBackend : Backend {
   std::string unreachable;  // hello fails as "net" with this reason
   std::string pairing;  // "" paired, else the problem code hello and state answer
   bool newCode = false;
+  Problem assignRefused;  // a code here: assign fails with it
   std::optional<Selection> selection;
   std::optional<Prefs> prefs;
   Prefs held{"de", "", "prusa_pro", ""};
@@ -355,6 +356,7 @@ struct FakeBackend : Backend {
     return Result<SpoolView>::ok(s);
   }
   Result<SpoolView> assign(std::int64_t id, const std::string& p, const std::string& t) override {
+    if (!assignRefused.code.empty()) return Result<SpoolView>::fail(assignRefused);
     spoolsById[id].toolPrinter = p;
     spoolsById[id].tool = t;
     return Result<SpoolView>::ok(spoolsById[id]);
@@ -786,6 +788,28 @@ void test_slot_and_take_out() {
   TEST_ASSERT_TRUE(f.view().spool->tool.empty());
 }
 
+void test_a_refused_slot_says_why() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.tagArrived("E0040108AAAAAAAA", tag.mem);
+  f.chooseSlot();
+
+  b.assignRefused = Problem{"station/TOOL_LOADED", "PLA", 409, -1};
+  f.pickSlot(0, 0);
+  TEST_ASSERT_EQUAL(T::err_tool_loaded, f.view().message.key);
+  TEST_ASSERT_EQUAL_STRING("PLA", f.view().message.detail.c_str());
+
+  b.assignRefused = Problem{"station/TOOL_LOADED", "", 409, -1};  // the material unknown
+  f.pickSlot(0, 0);
+  TEST_ASSERT_EQUAL(T::err_tool_loaded_other, f.view().message.key);
+
+  b.assignRefused = Problem{"station/TOOL_PRINTING", "", 409, -1};
+  f.pickSlot(0, 0);
+  TEST_ASSERT_EQUAL(T::err_tool_printing, f.view().message.key);
+  TEST_ASSERT_TRUE(f.view().message.error);
+}
+
 void test_state_posts_and_page_selection() {
   FakeBackend b = makeBackend();
   FakeTag tag;
@@ -957,6 +981,7 @@ int main(int, char**) {
   RUN_TEST(test_pairing_screen_until_paired);
   RUN_TEST(test_refused_key_while_working);
   RUN_TEST(test_slot_and_take_out);
+  RUN_TEST(test_a_refused_slot_says_why);
   RUN_TEST(test_state_posts_and_page_selection);
   RUN_TEST(test_back_and_home);
   RUN_TEST(test_server_url_as_typed);
