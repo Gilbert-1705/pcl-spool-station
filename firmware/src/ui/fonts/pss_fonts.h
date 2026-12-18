@@ -4,6 +4,9 @@
 
 #include <lvgl.h>
 
+// A tag (Font Awesome U+F02B), for a tag on the reader. LVGL has no symbol for it.
+#define PSS_SYMBOL_TAG "\xEF\x80\xAB"
+
 LV_FONT_DECLARE(pss_font_16)
 LV_FONT_DECLARE(pss_font_20)
 LV_FONT_DECLARE(pss_font_28)

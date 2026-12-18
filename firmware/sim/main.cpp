@@ -416,6 +416,13 @@ const std::vector<Scene>& scenes() {
          v.spool = v.spools[0];
        }},
       {"spool", spoolScene},
+      {"spool-tag",
+       [spoolScene](View& v, Status& s) {
+         spoolScene(v, s);
+         v.tagPresent = true;
+         v.tagRead = true;
+         v.tagUid = "E0040108AAAAAAAA";
+       }},
       {"spool-scrolled", spoolScene, false, nullptr, nullptr, [] { scrollSpool(110); }},
       {"spool-end", spoolScene, false, nullptr, nullptr, [] { scrollSpool(400); }},
       {"spool-book", spoolScene, false, "Save|Speichern"},

@@ -313,6 +313,33 @@ void Flow::onScale(float grossG, bool stable) {
   }
 }
 
+void Flow::onTagGone(std::uint32_t nowMs, float grossG) {
+  if (view_.screen != Screen::spool || !view_.spool) {
+    tagWasHere_ = false;
+    tagGoneSince_ = 0;
+    return;
+  }
+  if (view_.tagPresent) {
+    tagWasHere_ = true;
+    tagGoneSince_ = 0;
+    return;
+  }
+  if (!tagWasHere_ || grossG >= kOnScaleG || view_.busy) {
+    tagGoneSince_ = 0;
+    return;
+  }
+  if (tagGoneSince_ == 0) {
+    tagGoneSince_ = nowMs | 1U;  // 0 means "not gone"
+  } else if (nowMs - tagGoneSince_ >= kTagGoneMs) {
+    // The tag was taken away and nothing lies on the scale: back to the start.
+    tagWasHere_ = false;
+    tagGoneSince_ = 0;
+    spoolOnScale_ = false;
+    autoBookedSpool_ = 0;
+    home();
+  }
+}
+
 void Flow::tick(std::uint32_t nowMs, float grossG, bool stable) {
   if (std::fabs(grossG - view_.grossG) >= 0.1F || stable != view_.stable) {
     view_.grossG = grossG;
@@ -321,6 +348,7 @@ void Flow::tick(std::uint32_t nowMs, float grossG, bool stable) {
   }
 
   onScale(grossG, stable);
+  onTagGone(nowMs, grossG);
 
   const bool moved = !posted_ || std::fabs(grossG - postedG_) >= 0.5F || stable != postedStable_ ||
                      view_.tagUid != postedTag_ || view_.screen != postedScreen_;
