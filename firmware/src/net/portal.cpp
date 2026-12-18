@@ -38,14 +38,17 @@ void page() {
             "small{color:#666}</style></head>"
             "<body><h1>PCL Spool Station</h1><form method=post action=/save>");
   html += de ? "<label>WLAN</label>" : "<label>Wi-Fi network</label>";
-  html += "<input name=ssid required value=\"" + escape(held.wifiSsid) + "\">";
+  html += "<input name=ssid required autocapitalize=off autocorrect=off spellcheck=false value=\"" +
+          escape(held.wifiSsid) + "\">";
   html += de ? "<label>WLAN-Passwort</label>" : "<label>Wi-Fi password</label>";
   html += F("<input name=pass type=password autocomplete=off>");
   html += de ? "<small>Leer lassen, um das gespeicherte zu behalten.</small>"
              : "<small>Leave empty to keep the stored one.</small>";
   html += de ? "<label>Adresse von Prusa Connect Local</label>" : "<label>Prusa Connect Local address</label>";
-  html += "<input name=server required placeholder='http://192.0.2.10:8080' value=\"" + escape(held.server) +
-          "\">";
+  // type=url and autocapitalize=off: phone keyboards would capitalize the first letter otherwise.
+  html += "<input name=server type=url required inputmode=url autocapitalize=off autocorrect=off "
+          "spellcheck=false placeholder='http://192.0.2.10:8080' value=\"" +
+          escape(held.server) + "\">";
   html += de ? "<label>API-Token (Umfang operate)</label>" : "<label>API token (scope operate)</label>";
   html += F("<input name=token type=password autocomplete=off>");
   html += de ? "<small>In Prusa Connect: Einstellungen, API-Zugangsdaten. Leer lassen, um das gespeicherte zu "
@@ -87,7 +90,7 @@ void save() {
   Config c = held;
   c.wifiSsid = server.arg("ssid").c_str();
   if (server.arg("pass").length() > 0) c.wifiPass = server.arg("pass").c_str();
-  c.server = server.arg("server").c_str();
+  c.server = normalizeServerUrl(server.arg("server").c_str());
   if (server.arg("token").length() > 0) c.token = server.arg("token").c_str();
   const std::string lang = server.arg("lang").c_str();
   if (validLangCode(lang) && lang != c.lang) {
@@ -107,8 +110,7 @@ void save() {
     return;
   }
 
-  if (c.wifiSsid.empty() || c.server.empty() || c.token.empty() ||
-      (c.server.rfind("http://", 0) != 0 && c.server.rfind("https://", 0) != 0)) {
+  if (c.wifiSsid.empty() || c.server.empty() || c.token.empty()) {
     server.send(400, "text/plain; charset=utf-8",
                 c.lang == "de" ? "Bitte WLAN, Adresse (http:// oder https://) und Token angeben."
                                    : "Please give the Wi-Fi, the address (http:// or https://) and the token.");

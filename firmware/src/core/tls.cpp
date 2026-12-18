@@ -52,6 +52,24 @@ bool validCaPem(const std::string& s) {
   return begin != std::string::npos && end != std::string::npos && begin < end;
 }
 
+std::string normalizeServerUrl(const std::string& in) {
+  const std::size_t first = in.find_first_not_of(" \t\r\n");
+  if (first == std::string::npos) return "";
+  const std::size_t last = in.find_last_not_of(" \t\r\n");
+  std::string s = in.substr(first, last - first + 1);
+
+  const std::size_t sep = s.find("://");
+  if (sep == std::string::npos) return "";
+  const std::size_t pathAt = s.find('/', sep + 3);
+  const std::size_t lowerTo = pathAt == std::string::npos ? s.size() : pathAt;
+  for (std::size_t i = 0; i < lowerTo; ++i) {
+    if (s[i] >= 'A' && s[i] <= 'Z') s[i] = static_cast<char>(s[i] - 'A' + 'a');
+  }
+  if (s.rfind("https://", 0) != 0 && s.rfind("http://", 0) != 0) return "";
+  while (s.size() > sep + 3 && s.back() == '/') s.pop_back();
+  return s;
+}
+
 bool splitUrl(const std::string& url, Endpoint& out) {
   std::size_t at = 0;
   if (url.rfind("https://", 0) == 0) {

@@ -1,0 +1,167 @@
+# Modification of the ST25R3916 driver by ELECHOUSE (commit 16eb6c7), applied by
+# tools/fetch_nfc.py after the checkout. The patched files stay under
+# STMicroelectronics' licence SLA0052 (see .nfc/ST25R3916/*/LICENSE), which
+# permits modified use with ST NFC readers; this file is not under the MIT
+# licence of this repository.
+#
+# The driver needs an interrupt line even on I2C. The M5Stack Unit NFC has
+# none (Grove: 5V, GND, SDA, SCL), so begin() failed with ERR_PARAM. With
+# int_pin < 0 the driver now polls the IRQ registers instead of the line.
+diff --git a/ST25R3916_ELECHOUSE/src/rfal_rfst25r3916.cpp b/ST25R3916_ELECHOUSE/src/rfal_rfst25r3916.cpp
+index 6c97f45..7541510 100644
+--- a/ST25R3916_ELECHOUSE/src/rfal_rfst25r3916.cpp
++++ b/ST25R3916_ELECHOUSE/src/rfal_rfst25r3916.cpp
+@@ -80,12 +80,16 @@ ReturnCode RfalRfST25R3916Class::rfalInitialize(void)
+     pinMode(cs_pin, OUTPUT);
+     digitalWrite(cs_pin, HIGH);
+   } else {
+-    if ((dev_i2c == NULL) || (int_pin < 0)) {
++    /* int_pin < 0: no interrupt line (e.g. M5Stack Unit NFC); the IRQ
++       registers are polled instead (PCL Spool Station patch). */
++    if (dev_i2c == NULL) {
+       return ERR_PARAM;
+     }
+   }
+ 
+-  pinMode(int_pin, INPUT);
++  if (int_pin >= 0) {
++    pinMode(int_pin, INPUT);
++  }
+ 
+   rfalAnalogConfigInitialize();              /* Initialize RFAL's Analog Configs */
+ 
+diff --git a/ST25R3916_ELECHOUSE/src/st25r3916_com.cpp b/ST25R3916_ELECHOUSE/src/st25r3916_com.cpp
+index 3a35f4a..96aa5ce 100644
+--- a/ST25R3916_ELECHOUSE/src/st25r3916_com.cpp
++++ b/ST25R3916_ELECHOUSE/src/st25r3916_com.cpp
+@@ -178,7 +178,7 @@ ReturnCode RfalRfST25R3916Class::st25r3916ReadMultipleRegisters(uint8_t reg, uin
+ {
+   auto finish = [&](ReturnCode err) -> ReturnCode {
+     bus_busy = false;
+-    if (isr_pending || (i2c_enabled && (digitalRead(int_pin) == HIGH))) {
++    if (isr_pending || (i2c_enabled && (int_pin >= 0) && (digitalRead(int_pin) == HIGH))) {
+       st25r3916ProcessInterrupts();
+     }
+     return err;
+@@ -261,7 +261,7 @@ ReturnCode RfalRfST25R3916Class::st25r3916WriteMultipleRegisters(uint8_t reg, co
+ {
+   auto finish = [&](ReturnCode err) -> ReturnCode {
+     bus_busy = false;
+-    if (isr_pending || (i2c_enabled && (digitalRead(int_pin) == HIGH))) {
++    if (isr_pending || (i2c_enabled && (int_pin >= 0) && (digitalRead(int_pin) == HIGH))) {
+       st25r3916ProcessInterrupts();
+     }
+     return err;
+@@ -344,7 +344,7 @@ ReturnCode RfalRfST25R3916Class::st25r3916WriteFifo(const uint8_t *values, uint1
+ {
+   auto finish = [&](ReturnCode err) -> ReturnCode {
+     bus_busy = false;
+-    if (isr_pending || (i2c_enabled && (digitalRead(int_pin) == HIGH))) {
++    if (isr_pending || (i2c_enabled && (int_pin >= 0) && (digitalRead(int_pin) == HIGH))) {
+       st25r3916ProcessInterrupts();
+     }
+     return err;
+@@ -416,7 +416,7 @@ ReturnCode RfalRfST25R3916Class::st25r3916ReadFifo(uint8_t *buf, uint16_t length
+ {
+   auto finish = [&](ReturnCode err) -> ReturnCode {
+     bus_busy = false;
+-    if (isr_pending || (i2c_enabled && (digitalRead(int_pin) == HIGH))) {
++    if (isr_pending || (i2c_enabled && (int_pin >= 0) && (digitalRead(int_pin) == HIGH))) {
+       st25r3916ProcessInterrupts();
+     }
+     return err;
+@@ -475,7 +475,7 @@ ReturnCode RfalRfST25R3916Class::st25r3916WritePTMem(const uint8_t *values, uint
+ {
+   auto finish = [&](ReturnCode err) -> ReturnCode {
+     bus_busy = false;
+-    if (isr_pending || (i2c_enabled && (digitalRead(int_pin) == HIGH))) {
++    if (isr_pending || (i2c_enabled && (int_pin >= 0) && (digitalRead(int_pin) == HIGH))) {
+       st25r3916ProcessInterrupts();
+     }
+     return err;
+@@ -548,7 +548,7 @@ ReturnCode RfalRfST25R3916Class::st25r3916ReadPTMem(uint8_t *values, uint16_t le
+   uint8_t tmp[ST25R3916_REG_LEN + ST25R3916_PTM_LEN];  /* local buffer to handle prepended byte on I2C and SPI */
+   auto finish = [&](ReturnCode err) -> ReturnCode {
+     bus_busy = false;
+-    if (isr_pending || (i2c_enabled && (digitalRead(int_pin) == HIGH))) {
++    if (isr_pending || (i2c_enabled && (int_pin >= 0) && (digitalRead(int_pin) == HIGH))) {
+       st25r3916ProcessInterrupts();
+     }
+     return err;
+@@ -615,7 +615,7 @@ ReturnCode RfalRfST25R3916Class::st25r3916WritePTMemF(const uint8_t *values, uin
+ {
+   auto finish = [&](ReturnCode err) -> ReturnCode {
+     bus_busy = false;
+-    if (isr_pending || (i2c_enabled && (digitalRead(int_pin) == HIGH))) {
++    if (isr_pending || (i2c_enabled && (int_pin >= 0) && (digitalRead(int_pin) == HIGH))) {
+       st25r3916ProcessInterrupts();
+     }
+     return err;
+@@ -687,7 +687,7 @@ ReturnCode RfalRfST25R3916Class::st25r3916WritePTMemTSN(const uint8_t *values, u
+ {
+   auto finish = [&](ReturnCode err) -> ReturnCode {
+     bus_busy = false;
+-    if (isr_pending || (i2c_enabled && (digitalRead(int_pin) == HIGH))) {
++    if (isr_pending || (i2c_enabled && (int_pin >= 0) && (digitalRead(int_pin) == HIGH))) {
+       st25r3916ProcessInterrupts();
+     }
+     return err;
+@@ -759,7 +759,7 @@ ReturnCode RfalRfST25R3916Class::st25r3916ExecuteCommand(uint8_t cmd)
+ {
+   auto finish = [&](ReturnCode err) -> ReturnCode {
+     bus_busy = false;
+-    if (isr_pending || (i2c_enabled && (digitalRead(int_pin) == HIGH))) {
++    if (isr_pending || (i2c_enabled && (int_pin >= 0) && (digitalRead(int_pin) == HIGH))) {
+       st25r3916ProcessInterrupts();
+     }
+     return err;
+@@ -807,7 +807,7 @@ ReturnCode RfalRfST25R3916Class::st25r3916ReadTestRegister(uint8_t reg, uint8_t
+ {
+   auto finish = [&](ReturnCode err) -> ReturnCode {
+     bus_busy = false;
+-    if (isr_pending || (i2c_enabled && (digitalRead(int_pin) == HIGH))) {
++    if (isr_pending || (i2c_enabled && (int_pin >= 0) && (digitalRead(int_pin) == HIGH))) {
+       st25r3916ProcessInterrupts();
+     }
+     return err;
+@@ -871,7 +871,7 @@ ReturnCode RfalRfST25R3916Class::st25r3916WriteTestRegister(uint8_t reg, uint8_t
+ {
+   auto finish = [&](ReturnCode err) -> ReturnCode {
+     bus_busy = false;
+-    if (isr_pending || (i2c_enabled && (digitalRead(int_pin) == HIGH))) {
++    if (isr_pending || (i2c_enabled && (int_pin >= 0) && (digitalRead(int_pin) == HIGH))) {
+       st25r3916ProcessInterrupts();
+     }
+     return err;
+diff --git a/ST25R3916_ELECHOUSE/src/st25r3916_interrupt.cpp b/ST25R3916_ELECHOUSE/src/st25r3916_interrupt.cpp
+index 9eeb03d..c7ca6b9 100644
+--- a/ST25R3916_ELECHOUSE/src/st25r3916_interrupt.cpp
++++ b/ST25R3916_ELECHOUSE/src/st25r3916_interrupt.cpp
+@@ -100,7 +100,8 @@ void RfalRfST25R3916Class::st25r3916Isr(void)
+ /*******************************************************************************/
+ void RfalRfST25R3916Class::st25r3916ProcessInterrupts(void)
+ {
+-  const bool lineAsserted = (digitalRead(int_pin) == HIGH);
++  /* Without an interrupt line every call polls the IRQ registers. */
++  const bool lineAsserted = (int_pin < 0) ? i2c_enabled : (digitalRead(int_pin) == HIGH);
+ 
+   if (isBusBusy()) {
+     if (lineAsserted) {
+@@ -134,7 +135,16 @@ void RfalRfST25R3916Class::st25r3916CheckForReceivedInterrupts(void)
+ 
+ 
+   /* In case the IRQ is Edge (not Level) triggered read IRQs until done */
+-  while (digitalRead(int_pin) == HIGH) {
++  if (int_pin < 0) {
++    /* No line to watch: one read takes and clears what is pending. */
++    st25r3916ReadMultipleRegisters(ST25R3916_REG_IRQ_MAIN, iregs, ST25R3916_INT_REGS_LEN);
++
++    irqStatus |= (uint32_t)iregs[0];
++    irqStatus |= (uint32_t)iregs[1] << 8;
++    irqStatus |= (uint32_t)iregs[2] << 16;
++    irqStatus |= (uint32_t)iregs[3] << 24;
++  }
++  while ((int_pin >= 0) && (digitalRead(int_pin) == HIGH)) {
+     st25r3916ReadMultipleRegisters(ST25R3916_REG_IRQ_MAIN, iregs, ST25R3916_INT_REGS_LEN);
+ 
+     irqStatus |= (uint32_t)iregs[0];

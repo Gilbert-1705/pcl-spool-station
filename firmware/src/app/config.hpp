@@ -23,6 +23,7 @@ struct Config {
   std::string skin = "prusa_pro";
   bool prefsPending = false;  // chosen on the station while offline
   bool flipped = false;
+  bool autoBook = false;  // book a still spool's weight by itself
   std::uint8_t brightness = 200;
   Calibration cal;
 

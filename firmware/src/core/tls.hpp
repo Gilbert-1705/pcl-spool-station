@@ -33,6 +33,12 @@ bool sameFingerprint(const std::string& normalized, const std::uint8_t sha256[32
 // fits the store.
 bool validCaPem(const std::string& s);
 
+// normalizeServerUrl tidies the server address as typed: surrounding spaces
+// and trailing slashes go, scheme and host are lowercased (both are case
+// insensitive; a phone keyboard often capitalizes the first letter). The path
+// keeps its case. It returns "" when the address is not http:// or https://.
+std::string normalizeServerUrl(const std::string& in);
+
 // Endpoint is the host and port of an http(s) URL.
 struct Endpoint {
   std::string host;

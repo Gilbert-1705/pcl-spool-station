@@ -11,7 +11,19 @@ It has two parts, both in this repository:
 
 The station knows nothing about materials or databases. The extension does the thinking, next to Materials. See [docs/architecture.md](docs/architecture.md) and the [device API](docs/device-api.md).
 
-Status: **early development (0.2.0, not released)**. Built against Prusa Connect Local **v0.1.0-beta.3** and checked against the Materials API 0.3.1. The extension is tested against a simulated Materials extension and the OpenPrintTag sample tags; the firmware's logic is tested natively and the firmware builds for the ESP32-S3. The extension has run on Prusa Connect Local 0.1.0-beta.3 against a simulated station. **The firmware has not run on the hardware yet.**
+Status: **early development (0.2.0, not released)**. Built against Prusa Connect Local **v0.1.0-beta.3** and checked against the Materials API 0.3.1. The extension is tested against a simulated Materials extension and the OpenPrintTag sample tags; the firmware's logic is tested natively and the firmware builds for the ESP32-S3. The extension has run on Prusa Connect Local 0.1.0-beta.3 against a simulated station. The firmware has started on the station: display, touch, Wi-Fi, pairing, the scale and the NFC reader come up. Weighing, calibration and reading and writing tags on the hardware are being tested.
+
+## Screens
+
+<p align="center"><img src="docs/screens/boot.png" width="480" alt="Boot screen: a spool on a scale, the scale's display counts to 100 g while the station starts"></p>
+
+| | |
+|---|---|
+| ![Home](docs/screens/en/home.png) | ![A spool](docs/screens/en/spool.png) |
+| ![Spools of a material](docs/screens/en/spools.png) | ![Settings](docs/screens/en/settings.png) |
+| ![Setup](docs/screens/en/setup.png) | ![Pairing](docs/screens/en/pairing.png) |
+
+Drawn by the screen simulator from the firmware's own code (`cd firmware/sim && make docs`), with made-up data. The boot screen counts to 100 g as the start goes on; after five minutes without use the station shows the same picture as a screen saver.
 
 ## How it works
 
@@ -93,16 +105,18 @@ Language and look can be changed on the station (Settings → Language and look)
 make test       # Go tests of the extension, native tests of the firmware
 make check      # type check of the page
 make assets     # after editing firmware/lang/*.json or firmware/skins/*.json
+cd firmware/sim && make        # draw the station's screens on a PC (out/*.png)
+cd firmware/sim && make docs   # and refresh the pictures in docs/screens
 ```
 
 Go 1.26, Node 22, pnpm 11, Python 3 and PlatformIO 6.1 are needed.
 
 ## Limitations and plans
 
-- Not yet tested on the hardware or on a live Prusa Connect Local.
+- The hardware test is still running (see the status above).
 - A pinned fingerprint has to be entered again when the server's certificate changes (for example a renewed Let's Encrypt certificate); a CA certificate avoids that.
-- The API token is kept in the ESP32's NVS without flash encryption. Someone with the station in hand can read it; use a token for this station only and revoke it when the station is lost.
-- Planned: firmware updates through Prusa Connect Local, hardware status on the page, dimming the screen when idle, setting a location while weighing.
+- The API token is kept in the ESP32's NVS without flash encryption. Someone with the station in hand can read it; use a token for this station only and revoke it when the station is lost. Flash encryption is left out on purpose: it burns eFuses for good, a mistake can make the board unusable, and the station could no longer be flashed over USB.
+- Planned: firmware updates through Prusa Connect Local (upload on the page, signed images, the previous version comes back if the new one does not start), hardware status on the page, setting a location while weighing.
 
 ## Credits
 

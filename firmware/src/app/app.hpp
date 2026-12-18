@@ -14,6 +14,7 @@ enum class Act : std::uint8_t {
   back,
   settings,
   choose_spool,
+  create_spool,
   search,
   toggle_stock,
   more_materials,
@@ -35,6 +36,8 @@ enum class Act : std::uint8_t {
   tare,
   calibrate,
   flip,
+  toggle_auto_book,
+  set_brightness,  // a: 20 ... 255
   open_portal,
   restart,
   reset_pairing,
@@ -55,6 +58,9 @@ struct Status {
   bool nfc = false;
   bool portal = false;
   bool flipped = false;
+  bool autoBook = false;
+  bool calibrated = false;  // the scale has a factor of its own, not the default
+  std::uint8_t brightness = 200;  // of the backlight, as set
   std::string stationId;
   std::string server;
   std::string apName;

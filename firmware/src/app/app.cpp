@@ -3,27 +3,52 @@
 #include <Arduino.h>
 #include <esp_random.h>
 #include <WiFi.h>
+#include <Wire.h>
 #include <esp_mac.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/semphr.h>
 
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <string>
 
 #include "app/asset_store.hpp"
 #include "app/config.hpp"
 #include "core/codec.hpp"
+#include "hal/board.hpp"
 #include "hal/display.hpp"
 #include "hal/nfc.hpp"
 #include "hal/scale.hpp"
 #include "net/pcl_client.hpp"
 #include "net/portal.hpp"
+#include "ui/boot.hpp"
 
 #ifndef PSS_VERSION
 #define PSS_VERSION "0.0.0-dev"
 #endif
 
 namespace pss {
+
+namespace {
+// logBus writes the addresses that answer on an I2C bus to the serial console.
+void logBus(TwoWire& bus, const char* name, int sda, int scl) {
+  std::string found;
+  for (std::uint8_t a = 1; a < 127; ++a) {
+    bus.beginTransmission(a);
+    if (bus.endTransmission() == 0) {
+      char hex[8];
+      std::snprintf(hex, sizeof hex, " 0x%02X", a);
+      found += hex;
+    }
+  }
+  Serial.printf("[i2c] %s (SDA %d, SCL %d):%s\n", name, sda, scl, found.empty() ? " nothing answers" : found.c_str());
+}
+}  // namespace
+
 namespace {
 
 // setupPassword makes the setup network's password: 10 characters from a set
@@ -66,6 +91,9 @@ void publish() {
   status.scale = scale.present();
   status.portal = portalActive();
   status.flipped = config.flipped;
+  status.autoBook = config.autoBook;
+  status.calibrated = scale.calibration().countsPerGram != Calibration{}.countsPerGram;
+  status.brightness = config.brightness;
   status.tlsSeen = client.seenFingerprint();
   ++sharedRevision;
   xSemaphoreGive(lock);
@@ -99,6 +127,7 @@ void portalSaved(const Config& c) {
   Config merged = c;
   merged.cal = scale.calibration();
   merged.flipped = config.flipped;
+  merged.autoBook = config.autoBook;
   merged.brightness = config.brightness;
   merged.module = config.module;
   merged.skin = config.skin;
@@ -115,6 +144,7 @@ void handle(const Action& a) {
     case Act::home: f.home(); break;
     case Act::back: f.back(); break;
     case Act::settings: f.openSettings(); break;
+    case Act::create_spool: f.createSpool(); break;
     case Act::choose_spool: f.chooseSpool(); break;
     case Act::search: f.search(a.text); break;
     case Act::toggle_stock: f.toggleStock(); break;
@@ -140,9 +170,25 @@ void handle(const Action& a) {
     case Act::tare:
       scale.tare();
       saveCalibration(scale.calibration());
+      f.say(T::settings_tared, "", false);
       break;
     case Act::calibrate:
-      if (scale.calibrate(a.value)) saveCalibration(scale.calibration());
+      if (scale.calibrate(a.value)) {
+        saveCalibration(scale.calibration());
+        f.say(T::settings_calibrated, formatGrams(a.value), false);
+      } else {
+        f.say(T::settings_calibrate_refused, "", true);
+      }
+      break;
+    case Act::set_brightness:
+      config.brightness = static_cast<std::uint8_t>(std::max(20, std::min(255, a.a)));
+      saveConfig(config);
+      displaySetBrightness(config.brightness);
+      break;
+    case Act::toggle_auto_book:
+      config.autoBook = !config.autoBook;
+      saveConfig(config);
+      f.setAutoBook(config.autoBook);
       break;
     case Act::flip:
       config.flipped = !config.flipped;
@@ -243,6 +289,10 @@ bool snapshot(std::uint32_t since, View& view, Status& out) {
 
 void appStart() {
   config = loadConfig();
+  // Local time for the clock on the screen saver: Central European time
+  // with summer time. The clock itself comes from the server (pcl_client).
+  setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
+  tzset();
 
   std::uint8_t mac[6] = {};
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
@@ -261,15 +311,28 @@ void appStart() {
   lock = xSemaphoreCreateMutex();
   actions = xQueueCreate(16, sizeof(Action));
 
+  status.brightness = config.brightness;
   displayBegin(config.flipped, config.brightness);
+  bootBegin();
+  bootProgress(15);
 
   status.scale = scale.begin(config.cal);
+  bootProgress(35);
   status.nfc = reader.begin();
+  bootProgress(50);
+  // What answers on the two buses tells a missing part from wrong wiring:
+  // the NAU7802 answers at 0x2A, the NFC reader at 0x50.
+  Serial.printf("[scale] NAU7802 %s\n", status.scale ? "ready" : "not found");
+  Serial.printf("[nfc] ST25R3916 %s\n", status.nfc ? "ready" : "not found");
+  logBus(Wire, "Wire", board::scale_sda, board::scale_scl);
+  logBus(Wire1, "Wire1", board::nfc_sda, board::nfc_scl);
 
   client.configure(config.server, config.token, config.module, status.stationId, PSS_VERSION, config.tls);
   client.setPairing(config.stationKey, status.pairCode);
   assets.begin();
+  bootProgress(65);
   flow = new Flow(client, reader, assets);
+  flow->setAutoBook(config.autoBook);
   flow->onPrefs = [](const std::string& lang, const std::string& skin, bool pending) {
     if (config.lang == lang && config.skin == skin && config.prefsPending == pending) return;
     config.lang = lang;
@@ -302,6 +365,7 @@ void appStart() {
   }
 
   publish();
+  bootProgress(75);
   xTaskCreatePinnedToCore(worker, "pss-worker", 12288, nullptr, 3, nullptr, 0);
 }
 

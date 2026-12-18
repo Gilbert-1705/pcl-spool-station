@@ -35,8 +35,12 @@ bool Flow::connect() {
   if (!r) {
     setOnline(false);
     if (pairingProblem(r.problem)) return false;
-    // Say once why the station stays offline when the certificate is the cause.
-    if (r.problem.code == "tls" && !(view_.message.error && view_.message.key == T::err_tls)) fail(r.problem);
+    // Say once why the station stays offline: the certificate, or where the
+    // connection failed (name, address and port, TLS error). A new reason is
+    // said again.
+    const bool said = view_.message.error && view_.message.key == errorKey(r.problem.code) &&
+                      view_.message.detail == r.problem.detail;
+    if ((r.problem.code == "tls" || r.problem.code == "net") && !said) fail(r.problem);
     return false;
   }
 
@@ -288,12 +292,35 @@ void Flow::dismissMessage() {
   changed();
 }
 
+void Flow::onScale(float grossG, bool stable) {
+  if (view_.screen != Screen::spool || !view_.spool) {
+    spoolOnScale_ = false;
+    return;
+  }
+  if (grossG >= kOnScaleG && stable) {
+    spoolOnScale_ = true;
+    const bool again = autoBookedSpool_ != view_.spool->id || std::fabs(grossG - autoBookedG_) >= kAutoBookStepG;
+    if (autoBook_ && !view_.busy && again) {
+      autoBookedSpool_ = view_.spool->id;
+      autoBookedG_ = grossG;
+      book();
+    }
+  } else if (spoolOnScale_ && grossG < kOffScaleG) {
+    // The spool was taken off: back to the start for the next one.
+    spoolOnScale_ = false;
+    autoBookedSpool_ = 0;
+    home();
+  }
+}
+
 void Flow::tick(std::uint32_t nowMs, float grossG, bool stable) {
   if (std::fabs(grossG - view_.grossG) >= 0.1F || stable != view_.stable) {
     view_.grossG = grossG;
     view_.stable = stable;
     changed();
   }
+
+  onScale(grossG, stable);
 
   const bool moved = !posted_ || std::fabs(grossG - postedG_) >= 0.5F || stable != postedStable_ ||
                      view_.tagUid != postedTag_ || view_.screen != postedScreen_;
@@ -394,6 +421,7 @@ void Flow::loadSpool(std::int64_t id) {
 }
 
 void Flow::home() {
+  creating_ = false;
   view_.spool.reset();
   view_.bookedG = -1;
   view_.material.reset();
@@ -408,7 +436,9 @@ void Flow::back() {
       show(Screen::materials);
       break;
     case Screen::look:
-      show(Screen::settings);
+      // Back to where it was opened: the settings, or the setup screen
+      // (which is the home screen while the station has no server yet).
+      show(before_ == Screen::settings ? Screen::settings : Screen::home);
       break;
     case Screen::materials:
     case Screen::settings:
@@ -442,7 +472,13 @@ void Flow::loadMaterials(bool append) {
   changed();
 }
 
+void Flow::createSpool() {
+  chooseSpool();
+  creating_ = true;
+}
+
 void Flow::chooseSpool() {
+  creating_ = false;
   view_.material.reset();
   show(Screen::materials);
   loadMaterials(false);
@@ -469,6 +505,13 @@ void Flow::pickMaterial(std::size_t index) {
   view_.spoolsNext = -1;
   show(Screen::spools);
   moreSpools();
+  if (creating_) {
+    // From "New spool": straight on to the new spool. If the weight is not
+    // still yet, the spools of the material stay on show with the hint and
+    // "New spool from the scale" for a second try.
+    creating_ = false;
+    addSpoolFromScale();
+  }
 }
 
 void Flow::moreSpools() {

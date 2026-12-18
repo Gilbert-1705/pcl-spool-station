@@ -69,15 +69,21 @@ func Build(capacity int, main []byte, auxSize int) ([]byte, Layout, error) {
 	}
 
 	mem := make([]byte, capacity)
-	pos := capabilityContainer(mem)
+
+	// The capability container states the data area in units of 8 bytes, so
+	// the layout uses the capacity rounded down to them. An ICODE SLIX2 has
+	// 316 bytes of user data (its block 79 is a counter): the area is 312,
+	// the last 4 bytes stay empty and are never written.
+	area := capacity - capacity%8
+	pos := capabilityContainer(mem[:area])
 
 	// The record fills everything between the TLV header and the terminator.
 	tlvHeader := 2
-	message := capacity - pos - tlvHeader - 1
+	message := area - pos - tlvHeader - 1
 
 	if message > 254 {
 		tlvHeader = 4
-		message = capacity - pos - tlvHeader - 1
+		message = area - pos - tlvHeader - 1
 	}
 
 	short := message-(3+len(MIMEType)) <= 255

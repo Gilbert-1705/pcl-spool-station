@@ -35,6 +35,7 @@ Config loadConfig() {
   c.skin = get(p, "skin", c.skin.c_str());
   c.prefsPending = p.getBool("prefs_pend", false);
   c.flipped = p.getBool("flip", false);
+  c.autoBook = p.getBool("autobook", false);
   c.brightness = p.getUChar("bright", 200);
   c.cal.offset = p.getInt("cal_off", 0);
   c.cal.countsPerGram = p.getFloat("cal_cpg", 420.0F);
@@ -60,6 +61,7 @@ void saveConfig(const Config& c) {
   p.putString("skin", c.skin.c_str());
   p.putBool("prefs_pend", c.prefsPending);
   p.putBool("flip", c.flipped);
+  p.putBool("autobook", c.autoBook);
   p.putUChar("bright", c.brightness);
   p.end();
   saveCalibration(c.cal);

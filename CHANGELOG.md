@@ -4,11 +4,43 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- Station: a boot screen with the project's picture, a spool on a scale and the name. The scale's display counts from 0 to 100 g as the start goes on (display, scale, NFC, files, Wi-Fi, server) and the spool fills with it, so a start that hangs shows where.
+- Station: a screen saver. After five minutes without a touch, a weight change or a tag, the boot picture with the time on the scale's display, dimmed and moved by a pixel or two every few seconds; 15 seconds later the backlight goes off. A touch, a weight or a tag wakes the screen; the waking touch presses nothing.
+- Station: an option under Settings, "Save weight by itself" (off by default): once a spool lies still on the scale its weight is saved without a tap, and again only when it moved by 2 g or more.
+- Station: taking a spool off the scale (under 20 g after at least 50 g) goes back to the start screen.
+- Station: the start screen is laid out in the middle: the weight, a line on what to do, and two buttons, "Choose spool" and "New spool". "New spool" asks for the material and goes straight on to the new spool from the scale.
+- Station: a new look for every screen. A spool shows its name and what is left in a header that shrinks to one line as its details scroll under it, with the weight on the scale and how full the spool is while the header is full. Saving a weight shows what was saved before, the new value and the difference first. The settings are a list of five groups (scale, saving, screen, connection, system), each a page of its own, with brightness under Screen. Calibration is a two-step assistant. Messages are toasts at the bottom that go by themselves unless they report an error. Lists show a spool's or material's colour, what is left and where it is.
+- Station: the clock on the screen saver is set from the Date header of the server's answers: no time server, nothing beyond the one connection. Shown in Central European time with summer time; "--:--" until the first answer.
+- Station: a small thank-you, hidden in the settings.
+- Station: "Details" on a spool shows manufacturer, material, colour, full and empty spool weight.
+- Station: tare and calibration say whether they worked ("Calibrated: the scale now reads 500 g", or why not).
+- Screens in the README (English and German) and an animated boot screen (APNG), drawn by the simulator (`make docs`).
+- Screen simulator (`firmware/sim`, `make`): draws the station's screens on a PC with the firmware's UI code, LVGL settings and fonts and writes them as PNG files, in English and German. `tools/gen_fonts.py` also runs on its own for it.
+
 ### Security
 - Stations are paired with the module: a station makes a random key and shows a 6-digit code; a person enters the code on the page ("Pair"). The module keeps only the key's SHA-256 and refuses requests that speak for a station without its key. Five wrong codes block pairing for ten minutes; only the person who paired a station can unpair it; an unpaired station makes a new key. Before, anyone who could operate the module could act as any station.
 - The station checks the certificate of an `https://` server: against a pinned SHA-256 fingerprint or a CA certificate entered in the setup. Without either it sends nothing and shows the fingerprint it saw, under Settings and in the setup form. Not checking is an option that has to be ticked ("Do not check the certificate"). Until 0.2.0 any certificate was accepted.
 
 ### Fixed
+- Station setup: the server address is taken as typed by a phone keyboard. Scheme and host are lowercased, spaces and trailing slashes removed; the form field no longer capitalizes or autocorrects (also the Wi-Fi name). Before, `Https://…` was refused.
+- Station screen: "back" from Language and look returns to where it was opened. From the setup screen it went to the settings and then to the pairing screen, so the setup screen with the Wi-Fi password could not be reached again.
+- Station screen: long texts wrap at the screen width instead of being cut off (setup, pairing and settings hints).
+- Station screen: the pairing screen offers the settings instead of a "back" that led to itself, and the setup screen stands in for it while no server is set.
+- Station screen: the busy spinner sits in the top bar instead of over the buttons.
+- Station screen: the top bar with the settings is shown again. Setting the theme removed the screen's column layout, so the content was drawn over the bar and an empty strip was left at the bottom. The layout is set again after every theme, the screen no longer scrolls, and the keyboard lies over the content instead of joining the column.
+- Station screen: switches the screen handles itself (details) show at once instead of with the next change from the worker.
+- Station screen: long texts really wrap now (setup, pairing, hints); in a column a label takes the full width, which LVGL needs to wrap it.
+- Station screen: the colour of a spool stays in front of its name; a long name wraps beside it.
+- Station screen: the keyboard no longer covers the field it types into; the content ends above it and the field scrolls into view (calibration).
+- Station: without a scale the home screen says "Scale not found – check its cable" instead of showing 0 g. At start the serial console names whether the NAU7802 and the NFC reader answered and which I2C addresses answer on both buses.
+- Station: a tag write that fails names the block and the reason on the serial console (no answer, refused by the tag, e.g. a locked block, write error), and so does a failed read-back.
+- Station: the NFC reader starts. The ST25R3916 driver needed an interrupt line even on I2C and refused to start without one; the M5Stack Unit NFC has none. `tools/fetch_nfc.py` now applies a small patch to the pinned driver that polls the interrupt registers instead.
+- Station: a NAU7802 that the Adafruit library refuses at start (it insists on 0xF in the low nibble of the revision register) is started step by step instead; the log names the register values and the step that fails.
+- Station: the weight is shown and booked in whole grams and only moves when the filtered weight leaves the shown gram by more than 0.7 g; under 1 g it reads 0. Noise of a few tenths no longer makes the display flicker.
+- Station: no error lines on the serial console for language and skin files that are not cached yet.
+- Station: the scale is no longer taken for missing when its internal or offset calibration fails on a first try; both are tried three times and a failure is logged. The settling wait has a time limit.
+- Station: "Prusa Connect not reachable" says where it failed (DNS and host name, address and port, TLS error) and logs it with the free memory on the serial console.
 - The extension needs the server's record store and now says so: the manifest requires `core-state.get`, `put`, `list` and `delete`, so Prusa Connect Local does not start it without a record backend (`RESOURCE_RECORDS_UNSERVED`) instead of starting it and failing every request. The README shows how to declare one. A record store that fails answers the new code `station/STORE_UNAVAILABLE` (503) instead of `station/BAD_REQUEST`, without the host's error text.
 
 ### Changed

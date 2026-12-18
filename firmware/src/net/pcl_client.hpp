@@ -51,6 +51,7 @@ class PclClient : public Backend {
   struct Answer {
     int status = 0;  // 0: no answer
     bool tls = false;  // the server's certificate was not trusted
+    std::string why;   // with no answer: where it failed (DNS, connection, TLS), shown and logged
     std::string body;
   };
 

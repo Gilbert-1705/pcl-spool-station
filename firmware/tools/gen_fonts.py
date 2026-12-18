@@ -6,12 +6,17 @@
 # Sources: Montserrat Medium and Font Awesome 5 as LVGL ships them in
 # scripts/built_in_font of lvgl v8.3.11 (both SIL Open Font License 1.1).
 # Needs node/npx; the fonts are generated once into src/ui/fonts/.
+# Also runs on its own (python3 tools/gen_fonts.py), for the screen simulator.
 import hashlib
 import os
 import subprocess
 import urllib.request
 
-Import("env")  # noqa: F821  (provided by PlatformIO)
+try:
+    Import("env")  # noqa: F821  (provided by PlatformIO)
+    ROOT = env.subst("$PROJECT_DIR")  # noqa: F821
+except NameError:  # run on its own
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 LVGL = "https://raw.githubusercontent.com/lvgl/lvgl/v8.3.11/scripts/built_in_font/"
 CONV = "lv_font_conv@1.5.2"
@@ -21,7 +26,6 @@ SOURCES = {
     "Montserrat-Medium.ttf": "421f26b23e2be6b98373d32acd3cb2897b154d4bf0a77d26534ce476e4cbed53",
     "FontAwesome5-Solid+Brands+Regular.woff": "f4e42f6cd69e5dbdcccc0f2f5be136cebde0e427641e45403bf9173a92da95f4",
 }
-ROOT = env.subst("$PROJECT_DIR")  # noqa: F821
 OUT = os.path.join(ROOT, "src", "ui", "fonts")
 CACHE = os.path.join(ROOT, ".pio", "font-sources")
 
@@ -40,6 +44,7 @@ FONTS = [
     ("pss_font_20", 20, True),
     ("pss_font_28", 28, True),
     ("pss_font_56", 56, False),  # the weight: digits, comma, point, minus, g
+    ("pss_font_40", 40, "0x20,0x41-0x5A,0x61-0x7A"),  # the name on the boot screen: ASCII letters
 ]
 
 
@@ -71,7 +76,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     # Fonts made with other ranges or symbols are made again.
     stamp = os.path.join(OUT, ".ranges")
-    wanted = TEXT + "|" + SYMBOLS + "|" + CONV
+    wanted = TEXT + "|" + SYMBOLS + "|" + CONV + "|" + ",".join(f[0] for f in FONTS)
     if not os.path.exists(stamp) or open(stamp).read() != wanted:
         for name, _, _ in FONTS:
             path = os.path.join(OUT, name + ".c")
@@ -83,9 +88,10 @@ def main():
     text = fetch("Montserrat-Medium.ttf")
     icons = fetch("FontAwesome5-Solid+Brands+Regular.woff")
     for name, size, full in missing:
+        ranges = full if isinstance(full, str) else (TEXT if full else "0x20,0x2C-0x39,0x67")
         cmd = ["npx", "-y", CONV, "--no-compress", "--no-prefilter", "--bpp", "4", "--size", str(size),
-               "--font", text, "-r", TEXT if full else "0x20,0x2C-0x39,0x67"]
-        if full:
+               "--font", text, "-r", ranges]
+        if full is True:
             cmd += ["--font", icons, "-r", SYMBOLS]
         cmd += ["--format", "lvgl", "--lv-include", "lvgl.h", "--force-fast-kern-format",
                 "-o", os.path.join(OUT, name + ".c")]

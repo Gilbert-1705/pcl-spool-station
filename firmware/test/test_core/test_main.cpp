@@ -1,3 +1,4 @@
+#include <algorithm>
 // Native tests of the station's logic: no hardware, no network.
 #include <unity.h>
 
@@ -39,6 +40,28 @@ void test_uid_and_station_id() {
   TEST_ASSERT_EQUAL_STRING("E004010812345678", uidHex(lsb).c_str());
   const std::uint8_t mac[6] = {0x3F, 0x9A, 0x0C, 0x11, 0xD2, 0xE4};
   TEST_ASSERT_EQUAL_STRING("st_3f9a0c11d2e4", stationId(mac).c_str());
+}
+
+void test_user_blocks() {
+  // UID E0 04 01 08 ... read LSB first: an NXP ICODE SLIX2 with its counter block.
+  const std::uint8_t slix2[8] = {0xAA, 0xAA, 0xAA, 0xAA, 0x08, 0x01, 0x04, 0xE0};
+  TEST_ASSERT_EQUAL(79, userBlocks(slix2, 80, 4));
+  TEST_ASSERT_EQUAL(28, userBlocks(slix2, 28, 4));  // ICODE SLIX: no counter
+  const std::uint8_t st[8] = {0xAA, 0xAA, 0xAA, 0xAA, 0x08, 0x01, 0x02, 0xE0};  // STMicroelectronics
+  TEST_ASSERT_EQUAL(80, userBlocks(st, 80, 4));
+}
+
+void test_http_date() {
+  std::int64_t t = 0;
+  TEST_ASSERT_TRUE(parseHttpDate("Sun, 13 Dec 2026 21:34:05 GMT", t));
+  TEST_ASSERT_EQUAL_INT64(1797197645LL, t);
+  TEST_ASSERT_TRUE(parseHttpDate("Thu, 01 Jan 1970 00:00:00 GMT", t));
+  TEST_ASSERT_EQUAL_INT64(0, t);
+  TEST_ASSERT_TRUE(parseHttpDate("Tue, 29 Feb 2028 12:00:00 GMT", t));
+  TEST_ASSERT_EQUAL_INT64(1835438400LL, t);
+  TEST_ASSERT_FALSE(parseHttpDate("Sun, 13 Dec 2026 21:34:05 CET", t));
+  TEST_ASSERT_FALSE(parseHttpDate("13 Dec 2026", t));
+  TEST_ASSERT_FALSE(parseHttpDate("Sun, 13 Foo 2026 21:34:05 GMT", t));
 }
 
 void test_format_grams() {
@@ -147,6 +170,26 @@ void test_weight_filter_tare_calibrate_steady() {
   TEST_ASSERT_FALSE(f.calibrate(10.0F));
 }
 
+void test_weight_filter_holds_the_shown_gram() {
+  WeightFilter f(Calibration{0, 100.0F});
+  std::uint32_t t = 0;
+  // Around zero, noise of up to 0.6 g reads as 0.
+  for (int i = 0; i < 20; ++i) {
+    f.add(i % 2 ? 60 : -30, t += 100);
+    TEST_ASSERT_EQUAL_FLOAT(0.0F, f.grams());
+  }
+  // 250.4 g shows 250; noise of a few tenths around it does not move it.
+  for (int i = 0; i < 9; ++i) f.add(25040, t += 100);
+  TEST_ASSERT_EQUAL_FLOAT(250.0F, f.grams());
+  for (int i = 0; i < 20; ++i) {
+    f.add(i % 2 ? 25060 : 24990, t += 100);  // 249.9 ... 250.6 g
+    TEST_ASSERT_EQUAL_FLOAT(250.0F, f.grams());
+  }
+  // A real change moves it.
+  for (int i = 0; i < 9; ++i) f.add(25200, t += 100);
+  TEST_ASSERT_EQUAL_FLOAT(252.0F, f.grams());
+}
+
 // ---- model ----
 
 void test_parse_tag_and_plan() {
@@ -199,6 +242,7 @@ struct FakeBackend : Backend {
   bool emptyKnown = true;
   bool offline = false;
   bool untrusted = false;
+  std::string unreachable;  // hello fails as "net" with this reason
   std::string pairing;  // "" paired, else the problem code hello and state answer
   bool newCode = false;
   std::optional<Selection> selection;
@@ -215,6 +259,7 @@ struct FakeBackend : Backend {
     calls.push_back("hello");
     if (offline) return Result<Hello>::fail(net());
     if (untrusted) return Result<Hello>::fail(Problem{"tls", "AB:CD", 0, -1});
+    if (!unreachable.empty()) return Result<Hello>::fail(Problem{"net", unreachable, 0, -1});
     if (!pairing.empty()) return Result<Hello>::fail(Problem{pairing, "", 403, -1, newCode});
     if (changed) {
       held.lang = lang;
@@ -411,6 +456,64 @@ void test_known_tag_opens_its_spool_and_books() {
   TEST_ASSERT_EQUAL(T::spool_booked, f.view().message.key);
 }
 
+void test_auto_book_books_once_and_taking_off_goes_home() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.setAutoBook(true);
+  f.tagArrived("E0040108AAAAAAAA", tag.mem);
+  TEST_ASSERT_EQUAL(Screen::spool, f.view().screen);
+
+  auto weighs = [&] { return std::count(b.calls.begin(), b.calls.end(), std::string("weigh")); };
+  f.tick(1000, 1012.0F, false);  // not still yet: nothing booked
+  TEST_ASSERT_EQUAL(0, weighs());
+  f.tick(2000, 1012.0F, true);
+  TEST_ASSERT_EQUAL(1, weighs());
+  TEST_ASSERT_EQUAL(T::spool_booked, f.view().message.key);
+  f.tick(3000, 1013.0F, true);  // a gram of noise: not again
+  TEST_ASSERT_EQUAL(1, weighs());
+  f.tick(4000, 1005.0F, true);  // it moved: again
+  TEST_ASSERT_EQUAL(2, weighs());
+
+  f.tick(5000, 3.0F, false);  // taken off
+  TEST_ASSERT_EQUAL(Screen::home, f.view().screen);
+  TEST_ASSERT_FALSE(f.view().spool.has_value());
+}
+
+void test_without_auto_book_nothing_is_booked_but_taking_off_goes_home() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.tagArrived("E0040108AAAAAAAA", tag.mem);
+  f.tick(1000, 900.0F, true);
+  TEST_ASSERT_EQUAL(0, std::count(b.calls.begin(), b.calls.end(), std::string("weigh")));
+  f.tick(2000, 0.0F, true);
+  TEST_ASSERT_EQUAL(Screen::home, f.view().screen);
+}
+
+void test_new_spool_from_the_start_screen() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.tick(1000, 1100.0F, true);
+  f.createSpool();
+  TEST_ASSERT_EQUAL(Screen::materials, f.view().screen);
+  f.pickMaterial(0);
+  // Straight on to the empty weight of the new spool, not the spool list.
+  TEST_ASSERT_EQUAL(Screen::empty_weight, f.view().screen);
+
+  // Not still: the list stays with the hint, and choosing later is normal.
+  f.home();
+  f.tick(2000, 1100.0F, false);
+  f.createSpool();
+  f.pickMaterial(0);
+  TEST_ASSERT_EQUAL(Screen::spools, f.view().screen);
+  TEST_ASSERT_EQUAL(T::err_weight_unstable, f.view().message.key);
+  f.chooseSpool();
+  f.pickMaterial(0);
+  TEST_ASSERT_EQUAL(Screen::spools, f.view().screen);
+}
+
 void test_unknown_empty_weight_is_asked_once() {
   FakeBackend b = makeBackend();
   b.emptyKnown = false;
@@ -536,6 +639,22 @@ void test_untrusted_server_says_why_once() {
   b.untrusted = false;
   TEST_ASSERT_TRUE(f.connect());
   TEST_ASSERT_EQUAL(T::count_, f.view().message.key);
+}
+
+void test_unreachable_server_says_where() {
+  FakeBackend b = makeBackend();
+  b.unreachable = "DNS connect.example";
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  TEST_ASSERT_FALSE(f.connect());
+  TEST_ASSERT_EQUAL(T::err_network, f.view().message.key);
+  TEST_ASSERT_EQUAL_STRING("DNS connect.example", f.view().message.detail.c_str());
+  f.dismissMessage();
+  b.unreachable = "192.0.2.10:443, no connection";
+  TEST_ASSERT_FALSE(f.connect());
+  TEST_ASSERT_EQUAL_STRING("192.0.2.10:443, no connection", f.view().message.detail.c_str());
+  b.unreachable.clear();
+  TEST_ASSERT_TRUE(f.connect());
 }
 
 // ---- pairing ----
@@ -677,6 +796,31 @@ void test_back_and_home() {
   TEST_ASSERT_FALSE(f.view().tagPresent);
 }
 
+void test_server_url_as_typed() {
+  TEST_ASSERT_EQUAL_STRING("https://connect.example", normalizeServerUrl("Https://Connect.Example/").c_str());
+  TEST_ASSERT_EQUAL_STRING("http://192.0.2.10:8080", normalizeServerUrl("  HTTP://192.0.2.10:8080  ").c_str());
+  TEST_ASSERT_EQUAL_STRING("https://connect.example/Base/Path",
+                           normalizeServerUrl("https://CONNECT.example/Base/Path//").c_str());
+  TEST_ASSERT_EQUAL_STRING("", normalizeServerUrl("Ftp://connect.example").c_str());
+  TEST_ASSERT_EQUAL_STRING("", normalizeServerUrl("connect.example").c_str());
+  TEST_ASSERT_EQUAL_STRING("", normalizeServerUrl("   ").c_str());
+}
+
+void test_back_from_look_goes_where_it_came_from() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  // From the setup screen (home while there is no server yet).
+  f.openLook();
+  f.back();
+  TEST_ASSERT_EQUAL(Screen::home, f.view().screen);
+  // From the settings.
+  f.openSettings();
+  f.openLook();
+  f.back();
+  TEST_ASSERT_EQUAL(Screen::settings, f.view().screen);
+}
+
 const char* kFrench = R"({"format":"pss-lang/1","code":"fr","name":"Français","texts":{"home_title":"Balance"}})";
 const char* kOcean = R"({"format":"pss-skin/1","id":"ocean","name":"Ocean","colors":{"accent":"#1E88E5"}})";
 
@@ -750,14 +894,20 @@ int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_base64_round_trip);
   RUN_TEST(test_uid_and_station_id);
+  RUN_TEST(test_user_blocks);
+  RUN_TEST(test_http_date);
   RUN_TEST(test_format_grams);
   RUN_TEST(test_every_text_in_both_languages);
   RUN_TEST(test_language_file);
   RUN_TEST(test_skins);
   RUN_TEST(test_weight_filter_tare_calibrate_steady);
+  RUN_TEST(test_weight_filter_holds_the_shown_gram);
   RUN_TEST(test_parse_tag_and_plan);
   RUN_TEST(test_bodies);
   RUN_TEST(test_known_tag_opens_its_spool_and_books);
+  RUN_TEST(test_auto_book_books_once_and_taking_off_goes_home);
+  RUN_TEST(test_without_auto_book_nothing_is_booked_but_taking_off_goes_home);
+  RUN_TEST(test_new_spool_from_the_start_screen);
   RUN_TEST(test_unknown_empty_weight_is_asked_once);
   RUN_TEST(test_choose_spool_then_write_a_blank_tag);
   RUN_TEST(test_write_gives_up_after_three_tries);
@@ -766,6 +916,7 @@ int main(int, char**) {
   RUN_TEST(test_ca_pem);
   RUN_TEST(test_split_url);
   RUN_TEST(test_untrusted_server_says_why_once);
+  RUN_TEST(test_unreachable_server_says_where);
   RUN_TEST(test_key_and_code);
   RUN_TEST(test_with_key);
   RUN_TEST(test_pairing_screen_until_paired);
@@ -773,6 +924,8 @@ int main(int, char**) {
   RUN_TEST(test_slot_and_take_out);
   RUN_TEST(test_state_posts_and_page_selection);
   RUN_TEST(test_back_and_home);
+  RUN_TEST(test_server_url_as_typed);
+  RUN_TEST(test_back_from_look_goes_where_it_came_from);
   RUN_TEST(test_language_and_skin_from_the_server);
   RUN_TEST(test_choice_offline_wins_on_the_next_hello);
   return UNITY_END();
