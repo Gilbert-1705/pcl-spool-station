@@ -171,6 +171,23 @@ now.
 Assigns the spool to a printer tool through Materials. `DELETE` on the same
 path with the same body unassigns.
 
+### `POST /device/v1/empty-weights`
+
+```json
+{ "station": "st_…", "label": "eSun 1 kg", "grams": 224 }
+```
+
+Keeps the weight of an empty spool the station weighed under a name
+(1–32 characters, 5–2000 g). Materials takes an empty weight only when a spool
+is made, so the module keeps these itself, at most 30. The same name again
+(case does not count) replaces the earlier weight, also over a preset of the
+module options. The answer is the list every station now offers, as in
+`hello`: `{ "empty_weights": [{ "label": "…", "grams": 224 }] }`.
+
+The page lists them with `GET /empty-weights` (`presets` from the module
+options, `saved` with id, station, person and time) and deletes one with
+`DELETE /empty-weights/{id}`.
+
 ## Writing
 
 ### `POST /device/v1/tags/plan`
@@ -243,6 +260,8 @@ Answers the prefs as above; `station/UNKNOWN_ASSET` for an unknown code or id.
 | `station/TOOL_BUSY` | 409 | assign or unassign: the printer is busy or in a state the rules do not trust; `detail` is the state |
 | `station/TOOL_FROM_NFC` | 409 | assign: the printer read the spool in this tool off its NFC tag |
 | `station/STORE_UNAVAILABLE` | 503 | the server's record store did not answer (generic error on the station) |
+| `station/TOO_MANY_EMPTY_WEIGHTS` | 409 | 30 empty weights saved: delete one on the page |
+| `station/UNKNOWN_EMPTY_WEIGHT` | 404 | (page only) no saved empty weight with this id |
 | `station/UNKNOWN_ASSET` | 404 | no such language or skin |
 | `station/BAD_FILE` | 400 | (page only) an uploaded file cannot be used; `params.problems` lists the texts |
 | `station/PAIRING_REQUIRED` | 403 | not paired: show the code; `params.new_code` asks for a new one |

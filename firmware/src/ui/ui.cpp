@@ -247,6 +247,7 @@ lv_obj_t* textField(lv_obj_t* parent, const std::string& value, const char* plac
 enum class UiPage : std::uint8_t {
   none,
   scale,
+  emptySpool,
   saving,
   display,
   connection,
@@ -272,7 +273,8 @@ UiPage parentOf(UiPage p) {
   switch (p) {
     case UiPage::calib1:
     case UiPage::calib2:
-    case UiPage::calibDone: return UiPage::scale;
+    case UiPage::calibDone:
+    case UiPage::emptySpool: return UiPage::scale;
     case UiPage::about:
     case UiPage::restart: return UiPage::system;
     default: return UiPage::none;
@@ -922,6 +924,24 @@ void drawScalePage(lv_obj_t* c) {
   card(c, "", LV_SYMBOL_DOWN, t(T::settings_tare), t(T::calib_tare_text), Act::tare);
   pageCard(c, LV_SYMBOL_EDIT, t(T::calib_title),
            status.calibrated ? t(T::sub_calibrated) : t(T::sub_not_calibrated), UiPage::calib1);
+  pageCard(c, LV_SYMBOL_PLUS, t(T::empty_spool_title), t(T::empty_spool_sub), UiPage::emptySpool);
+}
+
+// An empty spool weighed and kept under a name, for every station.
+void drawEmptySpool(lv_obj_t* c) {
+  label(c, t(T::empty_spool_hint), &pss_font_16, kMuted);
+  lv_obj_t* r = row(c);
+  lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(r, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_t* name = textField(r, "", t(T::empty_spool_name), false);
+  lv_textarea_set_max_length(name, 32);
+  lv_obj_set_width(name, 200);
+  weightDisplay(r, &pss_font_56, false);
+  spacer(c);
+  lv_obj_t* r2 = row(c);
+  lv_obj_set_flex_align(r2, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  actionSize(button(r2, (std::string(LV_SYMBOL_SAVE " ") + t(T::empty_spool_save)).c_str(), Act::save_empty_spool, 0, 0,
+                    0, name));
 }
 
 void drawSavingPage(lv_obj_t* c) {
@@ -1074,6 +1094,7 @@ const char* pageTitle(UiPage p) {
     case UiPage::calib1:
     case UiPage::calib2:
     case UiPage::calibDone: return t(T::calib_title);
+    case UiPage::emptySpool: return t(T::empty_spool_title);
     case UiPage::about: return t(T::settings_about);
     case UiPage::book: return t(T::spool_book);
     case UiPage::restart: return t(T::settings_restart);
@@ -1091,6 +1112,7 @@ bool drawPage(lv_obj_t* c) {
     case UiPage::calib1: drawCalib1(c); return true;
     case UiPage::calib2: drawCalib2(c); return true;
     case UiPage::calibDone: drawCalibDone(c); return true;
+    case UiPage::emptySpool: drawEmptySpool(c); return true;
     case UiPage::about: drawAbout(c); return true;
     case UiPage::book: drawBook(c); return true;
     case UiPage::restart: drawRestart(c); return true;
@@ -1224,6 +1246,8 @@ void redraw() {
   if (page == UiPage::calib2 && view.message.key == T::settings_calibrated) page = UiPage::calibDone;
   // A weight that was saved ends the confirmation.
   if (page == UiPage::book && view.message.key == T::spool_booked) page = UiPage::none;
+  // So does an empty spool that was saved.
+  if (page == UiPage::emptySpool && view.message.key == T::empty_saved) page = UiPage::scale;
 
   const char* title = page != UiPage::none ? pageTitle(page) : titleOf(view.screen);
   topBar(setup ? t(T::setup_title)

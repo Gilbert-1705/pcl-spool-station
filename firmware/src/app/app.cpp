@@ -172,6 +172,9 @@ void handle(const Action& a) {
       saveCalibration(scale.calibration());
       f.say(T::settings_tared, "", false);
       break;
+    case Act::save_empty_spool:
+      f.saveEmptySpool(a.text);
+      break;
     case Act::calibrate:
       if (scale.calibrate(a.value)) {
         saveCalibration(scale.calibration());

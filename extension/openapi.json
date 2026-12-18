@@ -772,6 +772,71 @@
           }
         ]
       }
+    },
+    "/device/v1/empty-weights": {
+      "post": {
+        "operationId": "deviceSaveEmptyWeight",
+        "summary": "Save a weighed empty spool",
+        "description": "Keeps the weight of an empty spool a station weighed under a name; every station offers it afterwards. The same name again replaces it.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/empty-weights": {
+      "get": {
+        "operationId": "pageEmptyWeights",
+        "summary": "Empty spool weights",
+        "description": "The presets of the module options and the weights stations saved.",
+        "responses": {
+          "200": {
+            "description": "JSON, see docs/device-api.md"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        }
+      }
+    },
+    "/empty-weights/{id}": {
+      "delete": {
+        "operationId": "pageDeleteEmptyWeight",
+        "summary": "Delete a saved empty weight",
+        "responses": {
+          "204": {
+            "description": "deleted"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "Deletes a weight a station saved; the presets of the module options stay."
+      }
     }
   }
 }

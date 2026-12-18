@@ -32,6 +32,8 @@ const (
 	CodeNotYourPairing      = "station/NOT_YOUR_PAIRING"
 	CodePairingLocked       = "station/PAIRING_LOCKED"
 	CodeStoreUnavailable    = "station/STORE_UNAVAILABLE"
+	CodeTooManyEmpty        = "station/TOO_MANY_EMPTY_WEIGHTS"
+	CodeUnknownEmpty        = "station/UNKNOWN_EMPTY_WEIGHT"
 	// The reasons Materials refuses to change a tool, one code each so the
 	// station can say what to do. TOOL_LOADED carries the reported material
 	// in detail, TOOL_BUSY the printer's state.

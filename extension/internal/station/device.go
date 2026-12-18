@@ -164,8 +164,9 @@ func (s *Service) hello(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	l := s.liveOf(in.Station)
 	l.Firmware, l.SeenAt = in.Firmware, now
-	weights := append([]EmptyWeight(nil), s.settings.EmptyWeights...)
 	s.mu.Unlock()
+
+	weights := s.emptyWeights(r.Context())
 
 	answer(w, http.StatusOK, helloOut{
 		Station: rec.ID, Name: rec.Name, Prefs: s.prefsOf(r.Context(), rec), EmptyWeights: weights, ServerTime: now,

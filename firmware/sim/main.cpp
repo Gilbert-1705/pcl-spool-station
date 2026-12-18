@@ -453,6 +453,8 @@ const std::vector<Scene>& scenes() {
       {"empty-weight", [](View& v, Status&) { v.screen = Screen::empty_weight; }},
       {"settings", [](View& v, Status&) { v.screen = Screen::settings; }},
       {"settings-scale", [](View& v, Status&) { v.screen = Screen::settings; }, false, "Scale|Waage"},
+      {"settings-empty-spool", [](View& v, Status&) { v.screen = Screen::settings; v.grossG = 224; v.stable = true; }, false,
+       "Scale|Waage>Weigh an empty spool|Leere Spule wiegen"},
       {"settings-saving", [](View& v, Status& s) { v.screen = Screen::settings; s.autoBook = true; }, false, "Saving|Speicherung"},
       {"settings-display", [](View& v, Status&) { v.screen = Screen::settings; }, false, "Screen|Anzeige"},
       {"settings-connection", [](View& v, Status& s) { v.screen = Screen::settings; s.tlsSeen = "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01"; }, false, "Connection|Verbindung"},

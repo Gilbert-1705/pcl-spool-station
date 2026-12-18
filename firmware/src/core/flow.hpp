@@ -40,6 +40,9 @@ class Backend {
   virtual Result<std::vector<PrinterRow>> printers() = 0;
   virtual Result<SpoolView> weigh(std::int64_t id, float grossG, float emptyG) = 0;
   virtual Result<SpoolView> createSpool(const std::string& material, float grossG, float emptyG) = 0;
+  // saveEmptyWeight keeps a weighed empty spool for every station; the
+  // answer is the list the stations offer now.
+  virtual Result<std::vector<EmptyWeight>> saveEmptyWeight(const std::string& label, float grams) = 0;
   virtual Result<SpoolView> assign(std::int64_t id, const std::string& printer, const std::string& tool) = 0;
   virtual Result<SpoolView> unassign(std::int64_t id, const std::string& printer, const std::string& tool) = 0;
   virtual Result<Plan> plan(const std::string& uid, std::int64_t spool, const std::vector<std::uint8_t>& memory) = 0;
@@ -193,6 +196,12 @@ class Flow {
   void createSpool();
   void book();
   void pickEmptyWeight(float grams);
+  // saveEmptySpool keeps the still weight on the scale as an empty spool
+  // under a name (Settings, Scale). True when it was saved.
+  bool saveEmptySpool(const std::string& label);
+  // Empty spools from kMinEmptyG; the server takes 5 to 2000 g.
+  static constexpr float kMinEmptyG = 5.0F;
+  static constexpr float kMaxEmptyG = 2000.0F;
   void writeTag();
   void chooseSlot();
   void pickSlot(std::size_t printer, std::size_t tool);

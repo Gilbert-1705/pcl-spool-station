@@ -24,10 +24,10 @@ import (
 
 // fakeMaterials answers the Materials routes the station uses, from memory.
 type fakeMaterials struct {
-	mu       sync.Mutex
-	spools   []materials.Spool
-	tools    map[string]*materials.Tool
-	refuse   map[string]int // "METHOD path" → status
+	mu     sync.Mutex
+	spools []materials.Spool
+	tools  map[string]*materials.Tool
+	refuse map[string]int // "METHOD path" → status
 	// toolRule makes the tool routes answer materials/TOOL_REFUSED with
 	// these params, as Materials' tool rules do.
 	toolRule map[string]any
@@ -630,4 +630,83 @@ func asPerson(t *testing.T, req *http.Request) *http.Request {
 	}
 
 	return req.WithContext(inner.Context())
+}
+
+func TestAStationSavesEmptyWeightsForAll(t *testing.T) {
+	r := newRig(t)
+
+	code, out := r.do("POST", "/device/v1/empty-weights", map[string]any{"station": st, "label": " eSun 1 kg ", "grams": 224.04})
+	if code != 200 {
+		t.Fatalf("save %d %v", code, out)
+	}
+
+	weights := out["empty_weights"].([]any)
+	last := weights[len(weights)-1].(map[string]any)
+
+	if len(weights) != 4 || last["label"] != "eSun 1 kg" || last["grams"] != 224.0 {
+		t.Fatalf("after saving %v", weights)
+	}
+
+	// The same name again replaces it, also over a preset of that name.
+	r.do("POST", "/device/v1/empty-weights", map[string]any{"station": st, "label": "ESUN 1 kg", "grams": 230})
+	r.do("POST", "/device/v1/empty-weights", map[string]any{"station": st, "label": "Plastic 1 kg", "grams": 245})
+
+	_, hello := r.do("POST", "/device/v1/hello", map[string]any{"station": st, "firmware": "test"})
+	got := map[string]float64{}
+
+	for _, w := range hello["empty_weights"].([]any) {
+		m := w.(map[string]any)
+		got[m["label"].(string)] = m["grams"].(float64)
+	}
+
+	if len(got) != 4 || got["ESUN 1 kg"] != 230 || got["Plastic 1 kg"] != 245 || got["Prusament (cardboard)"] != 193 {
+		t.Fatalf("hello offers %v", got)
+	}
+
+	// The page lists and deletes them.
+	_, page := r.do("GET", "/empty-weights", nil)
+	saved := page["saved"].([]any)
+
+	if len(saved) != 2 || len(page["presets"].([]any)) != 3 {
+		t.Fatalf("page %v", page)
+	}
+
+	id := saved[0].(map[string]any)["id"].(string)
+	if code, _ := r.do("DELETE", "/empty-weights/"+id, nil); code != 204 {
+		t.Fatalf("delete %d", code)
+	}
+
+	if code, out := r.do("DELETE", "/empty-weights/"+id, nil); code != 404 || out["code"] != CodeUnknownEmpty {
+		t.Errorf("delete again %d %v", code, out)
+	}
+}
+
+func TestSavingAnEmptyWeightIsChecked(t *testing.T) {
+	r := newRig(t)
+
+	for _, body := range []map[string]any{
+		{"station": st, "label": "", "grams": 200},
+		{"station": st, "label": strings.Repeat("x", 33), "grams": 200},
+		{"station": st, "label": "bad\nname", "grams": 200},
+		{"station": st, "label": "tiny", "grams": 2},
+		{"station": st, "label": "huge", "grams": 5000},
+	} {
+		if code, out := r.do("POST", "/device/v1/empty-weights", body); code != 400 {
+			t.Errorf("%v: %d %v", body, code, out)
+		}
+	}
+
+	// Only a paired station with its key.
+	code, out := r.do("POST", "/device/v1/empty-weights", map[string]any{"station": st, "key": strings.Repeat("b2", 32), "label": "x", "grams": 200})
+	if code != 403 || out["code"] != CodeKeyRefused {
+		t.Errorf("wrong key %d %v", code, out)
+	}
+
+	for i := 0; i < maxSaved; i++ {
+		r.do("POST", "/device/v1/empty-weights", map[string]any{"station": st, "label": fmt.Sprintf("spool %d", i), "grams": 200})
+	}
+
+	if code, out := r.do("POST", "/device/v1/empty-weights", map[string]any{"station": st, "label": "one more", "grams": 200}); code != 409 || out["code"] != CodeTooManyEmpty {
+		t.Errorf("past the limit %d %v", code, out)
+	}
 }

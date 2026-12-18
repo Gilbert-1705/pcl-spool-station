@@ -75,6 +75,8 @@ resources:
 |---|---|---|
 | `empty_weights` | Prusament (cardboard) 193 g, Plastic 1 kg 250 g, Cardboard 1 kg 140 g | Empty spool weights the station offers when a spool has none, as a list of `{label, grams}`. |
 
+More can be added on a station without editing the options: put an empty spool on the scale, then *Settings → Scale → Weigh an empty spool*, give it a name and save. The extension keeps it (Materials takes an empty weight only when a spool is made) and every station offers it from then on; the page lists them under *Empty spool weights*, where they can be deleted. At most 30.
+
 ## Set up the station
 
 1. Build and flash the firmware (needs Python 3, Node 22 and PlatformIO 6.1): `cd firmware && pio run -e station -t upload`. The build fetches the NFC library and converts the fonts.

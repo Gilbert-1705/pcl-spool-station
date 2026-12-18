@@ -288,6 +288,24 @@ std::string weighBody(const std::string& station, float grossG, float emptyG) {
   });
 }
 
+std::string emptyBody(const std::string& station, const std::string& label, float grams) {
+  return build([&](JsonDocument& d) {
+    d["station"] = station;
+    d["label"] = label;
+    d["grams"] = grams;
+  });
+}
+
+bool parseEmptyWeights(const std::string& json, std::vector<EmptyWeight>& out) {
+  JsonDocument doc;
+  if (deserializeJson(doc, json) || !doc["empty_weights"].is<JsonArrayConst>()) return false;
+  out.clear();
+  for (JsonObjectConst w : doc["empty_weights"].as<JsonArrayConst>()) {
+    out.push_back({str(w["label"]), w["grams"] | 0.0F});
+  }
+  return true;
+}
+
 std::string createBody(const std::string& station, const std::string& material, float grossG, float emptyG) {
   return build([&](JsonDocument& d) {
     d["station"] = station;

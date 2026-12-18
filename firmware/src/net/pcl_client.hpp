@@ -40,6 +40,7 @@ class PclClient : public Backend {
   Result<SpoolView> spool(std::int64_t id) override;
   Result<std::vector<PrinterRow>> printers() override;
   Result<SpoolView> weigh(std::int64_t id, float grossG, float emptyG) override;
+  Result<std::vector<EmptyWeight>> saveEmptyWeight(const std::string& label, float grams) override;
   Result<SpoolView> createSpool(const std::string& material, float grossG, float emptyG) override;
   Result<SpoolView> assign(std::int64_t id, const std::string& printer, const std::string& tool) override;
   Result<SpoolView> unassign(std::int64_t id, const std::string& printer, const std::string& tool) override;

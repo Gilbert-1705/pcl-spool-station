@@ -355,6 +355,12 @@ struct FakeBackend : Backend {
     spoolsById[100] = s;
     return Result<SpoolView>::ok(s);
   }
+  std::vector<EmptyWeight> savedEmpty;
+  Result<std::vector<EmptyWeight>> saveEmptyWeight(const std::string& label, float grams) override {
+    calls.push_back("empty");
+    savedEmpty.push_back({label, grams});
+    return Result<std::vector<EmptyWeight>>::ok(savedEmpty);
+  }
   Result<SpoolView> assign(std::int64_t id, const std::string& p, const std::string& t) override {
     if (!assignRefused.code.empty()) return Result<SpoolView>::fail(assignRefused);
     spoolsById[id].toolPrinter = p;
@@ -810,6 +816,32 @@ void test_a_refused_slot_says_why() {
   TEST_ASSERT_TRUE(f.view().message.error);
 }
 
+void test_an_empty_spool_is_saved_for_every_station() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+
+  f.tick(1000, 223.6F, false);
+  TEST_ASSERT_FALSE(f.saveEmptySpool("eSun"));  // not still yet
+  TEST_ASSERT_EQUAL(T::err_weight_unstable, f.view().message.key);
+
+  f.tick(2000, 223.6F, true);
+  TEST_ASSERT_FALSE(f.saveEmptySpool("   "));  // no name
+  TEST_ASSERT_EQUAL(T::empty_save_name, f.view().message.key);
+
+  TEST_ASSERT_TRUE(f.saveEmptySpool(" eSun 1 kg "));
+  TEST_ASSERT_EQUAL_STRING("eSun 1 kg", b.savedEmpty.back().label.c_str());
+  TEST_ASSERT_FLOAT_WITHIN(0.01F, 224.0F, b.savedEmpty.back().grams);
+  TEST_ASSERT_EQUAL(1, static_cast<int>(f.view().emptyWeights.size()));
+  TEST_ASSERT_EQUAL(T::empty_saved, f.view().message.key);
+  TEST_ASSERT_FALSE(f.view().busy);
+
+  f.tick(3000, 2.0F, true);  // nothing on the scale
+  TEST_ASSERT_FALSE(f.saveEmptySpool("air"));
+  TEST_ASSERT_EQUAL(T::empty_save_range, f.view().message.key);
+  TEST_ASSERT_EQUAL(1, static_cast<int>(b.savedEmpty.size()));
+}
+
 void test_state_posts_and_page_selection() {
   FakeBackend b = makeBackend();
   FakeTag tag;
@@ -982,6 +1014,7 @@ int main(int, char**) {
   RUN_TEST(test_refused_key_while_working);
   RUN_TEST(test_slot_and_take_out);
   RUN_TEST(test_a_refused_slot_says_why);
+  RUN_TEST(test_an_empty_spool_is_saved_for_every_station);
   RUN_TEST(test_state_posts_and_page_selection);
   RUN_TEST(test_back_and_home);
   RUN_TEST(test_server_url_as_typed);

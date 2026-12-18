@@ -35,6 +35,7 @@ enum class Act : std::uint8_t {
   // settings, handled by the app
   tare,
   calibrate,
+  save_empty_spool,  // text: the name; the weight is the scale's
   flip,
   toggle_auto_book,
   set_brightness,  // a: 20 ... 255

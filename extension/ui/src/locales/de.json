@@ -67,5 +67,17 @@
   "error.station/NO_PAIRING": "Die Station wartet nicht (mehr) auf eine Kopplung. Auf ihrem Bildschirm steht ein neuer Code.",
   "error.station/ALREADY_PAIRED": "Die Station ist schon gekoppelt.",
   "error.station/NOT_YOUR_PAIRING": "Nur die Person, die die Station gekoppelt hat, kann sie entkoppeln.",
-  "error.station/PAIRING_LOCKED": "Zu viele falsche Codes. Das Koppeln dieser Station ist für zehn Minuten gesperrt; danach zeigt sie einen neuen Code."
+  "error.station/PAIRING_LOCKED": "Zu viele falsche Codes. Das Koppeln dieser Station ist für zehn Minuten gesperrt; danach zeigt sie einen neuen Code.",
+  "empty.title": "Leergewichte",
+  "empty.intro": "Was die Stationen anbieten, wenn einer Spule das Leergewicht fehlt. Eine leere Spule an einer Station wiegen (Einstellungen, Waage, „Leere Spule wiegen“) fügt eines für alle Stationen hinzu.",
+  "empty.saved": "An einer Station gewogen",
+  "empty.none": "Noch keine.",
+  "empty.weighed": "an {station}, {at}",
+  "empty.delete": "Löschen",
+  "empty.deleted": "Gelöscht: {name}",
+  "empty.presets": "Aus den Moduloptionen",
+  "empty.option": "Option",
+  "empty.presets_help": "Diese kommen aus der Moduloption empty_weights. Eine gewogene Spule gleichen Namens tritt an ihre Stelle.",
+  "error.station/TOO_MANY_EMPTY_WEIGHTS": "30 Leergewichte sind gespeichert. Erst eines löschen.",
+  "error.station/UNKNOWN_EMPTY_WEIGHT": "Dieses Leergewicht gibt es nicht mehr."
 }

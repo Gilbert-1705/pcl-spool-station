@@ -238,6 +238,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /device/v1/languages/{code}", s.deviceLanguage)
 	mux.HandleFunc("GET /device/v1/skins/{id}", s.deviceSkin)
 	mux.HandleFunc("PATCH /device/v1/station", s.devicePrefs)
+	mux.HandleFunc("POST /device/v1/empty-weights", s.deviceSaveEmpty)
 
 	mux.HandleFunc("GET /stations", s.pageStations)
 	mux.HandleFunc("PATCH /stations/{id}", s.pageRename)
@@ -252,6 +253,8 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET /skins/{id}", s.pageGetSkin)
 	mux.HandleFunc("PUT /skins/{id}", s.pagePutSkin)
 	mux.HandleFunc("DELETE /skins/{id}", s.pageDelete("skin"))
+	mux.HandleFunc("GET /empty-weights", s.pageEmpty)
+	mux.HandleFunc("DELETE /empty-weights/{id}", s.pageDeleteEmpty)
 
 	return guard(mux)
 }

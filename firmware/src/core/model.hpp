@@ -168,6 +168,8 @@ std::string stateBody(const std::string& station, float grossG, bool stable, con
 std::string tagBody(const std::string& station, const std::string& uid, const std::vector<std::uint8_t>& memory,
                     std::int64_t spool, const std::string& token);
 std::string weighBody(const std::string& station, float grossG, float emptyG);
+std::string emptyBody(const std::string& station, const std::string& label, float grams);
+bool parseEmptyWeights(const std::string& json, std::vector<EmptyWeight>& out);
 std::string createBody(const std::string& station, const std::string& material, float grossG, float emptyG);
 std::string assignBody(const std::string& printer, const std::string& tool);
 

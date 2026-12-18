@@ -75,6 +75,8 @@ resources:
 |---|---|---|
 | `empty_weights` | Prusament (Karton) 193 g, Kunststoff 1 kg 250 g, Karton 1 kg 140 g | Leerspulengewichte, die die Station anbietet, wenn eine Spule keines hat, als Liste von `{label, grams}`. |
 
+Weitere lassen sich an der Station hinzufügen, ohne die Optionen zu ändern: eine leere Spule auf die Waage legen, dann *Einstellungen → Waage → Leere Spule wiegen*, einen Namen eingeben und speichern. Die Erweiterung behält den Wert (Materials nimmt ein Leergewicht nur beim Anlegen einer Spule an), und jede Station bietet ihn ab dann an; die Seite listet sie unter *Leergewichte*, wo sie sich löschen lassen. Höchstens 30.
+
 ## Station einrichten
 
 1. Firmware bauen und flashen (braucht Python 3, Node 22 und PlatformIO 6.1): `cd firmware && pio run -e station -t upload`. Der Build holt die NFC-Bibliothek und wandelt die Schriften um.

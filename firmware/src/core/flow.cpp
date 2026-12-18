@@ -603,6 +603,36 @@ void Flow::book() {
   note(T::spool_booked, formatGrams(r.value->remainingG));
 }
 
+bool Flow::saveEmptySpool(const std::string& label) {
+  std::string name = label;
+  while (!name.empty() && name.back() == ' ') name.pop_back();
+  while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+  if (name.empty()) {
+    say(T::empty_save_name, "", true);
+    return false;
+  }
+  if (!view_.stable) {
+    say(T::err_weight_unstable, "", true);
+    return false;
+  }
+  const float grams = std::round(view_.grossG);
+  if (grams < kMinEmptyG || grams > kMaxEmptyG) {
+    say(T::empty_save_range, "", true);
+    return false;
+  }
+  view_.busy = true;
+  changed();
+  auto r = backend_.saveEmptyWeight(name, grams);
+  if (!r) {
+    fail(r.problem);
+    return false;
+  }
+  view_.busy = false;
+  view_.emptyWeights = *r.value;
+  say(T::empty_saved, name + ", " + formatGrams(grams) + " g", false);
+  return true;
+}
+
 void Flow::pickEmptyWeight(float grams) {
   if (grams <= 0 || waiting_ == Waiting::nothing) return;
   const Waiting w = waiting_;

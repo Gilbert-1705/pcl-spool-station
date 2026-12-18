@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- Station: "Weigh an empty spool" under Settings, Scale. An empty spool on the scale is saved under a name; the extension keeps it and every station offers it with the presets of the option `empty_weights` (the same name replaces a preset). The page lists the saved weights under "Empty spool weights" and deletes them. At most 30. Routes `POST /device/v1/empty-weights`, `GET /empty-weights`, `DELETE /empty-weights/{id}`.
 - Station: a boot screen with the project's picture, a spool on a scale and the name. The scale's display counts from 0 to 100 g as the start goes on (display, scale, NFC, files, Wi-Fi, server) and the spool fills with it, so a start that hangs shows where.
 - Station: a screen saver. After five minutes without a touch, a weight change or a tag, the boot picture with the time on the scale's display, dimmed and moved by a pixel or two every few seconds; 15 seconds later the backlight goes off. A touch, a weight or a tag wakes the screen; the waking touch presses nothing.
 - Station: an option under Settings, "Save weight by itself" (off by default): once a spool lies still on the scale its weight is saved without a tap, and again only when it moved by 2 g or more.
