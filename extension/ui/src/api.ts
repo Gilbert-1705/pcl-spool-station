@@ -27,6 +27,29 @@ export interface Station {
   live: Live | null;
   selection: Selection | null;
   pairing: Pairing;
+  update?: FirmwareView;
+}
+
+/** A firmware image offered to a station. */
+export interface FirmwareOffer {
+  version: string;
+  sha256: string;
+  size: number;
+  by: string;
+  at: string;
+}
+
+/** What a station last reported of an update. */
+export interface FirmwareResult {
+  version: string;
+  ok: boolean;
+  reason?: string;
+  at: string;
+}
+
+export interface FirmwareView {
+  offer?: FirmwareOffer;
+  result?: FirmwareResult;
 }
 
 /** A station's pairing; never the key. */
@@ -216,3 +239,32 @@ export const readEmptyWeights = (signal?: AbortSignal): Promise<EmptyWeights> =>
 
 export const deleteEmptyWeight = (id: string): Promise<void> =>
   call('DELETE', `/empty-weights/${encodeURIComponent(id)}`);
+
+/** Uploads a signed firmware image (.pssfw) and offers it to the station. */
+export const uploadFirmware = async (id: string, file: File): Promise<FirmwareOffer> => {
+  // The body goes as the bytes of the file; the server stages it.
+  // eslint-disable-next-line no-restricted-globals
+  const response = await fetch(`${base}/stations/${encodeURIComponent(id)}/firmware`, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+  });
+  const text = await response.text();
+  if (!response.ok) {
+    let code = '';
+    let detail = text;
+    try {
+      const problem = JSON.parse(text) as { code?: string; detail?: string; title?: string };
+      code = problem.code ?? '';
+      detail = problem.detail ?? problem.title ?? text;
+    } catch {
+      // Not JSON: the text is the message.
+    }
+    throw new Refused(response.status, code, detail);
+  }
+  return (JSON.parse(text) as { offer: FirmwareOffer }).offer;
+};
+
+export const withdrawFirmware = (id: string): Promise<void> =>
+  call('DELETE', `/stations/${encodeURIComponent(id)}/firmware`);

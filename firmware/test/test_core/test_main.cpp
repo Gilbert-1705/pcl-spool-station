@@ -9,6 +9,7 @@
 #include "core/flow.hpp"
 #include "core/i18n.hpp"
 #include "core/model.hpp"
+#include "core/ota.hpp"
 #include "core/scale_filter.hpp"
 #include "core/skin.hpp"
 #include "core/tls.hpp"
@@ -248,6 +249,8 @@ struct FakeBackend : Backend {
   Problem assignRefused;  // a code here: assign fails with it
   std::optional<Selection> selection;
   std::optional<Prefs> prefs;
+  std::optional<FirmwareOffer> firmware;
+  std::vector<std::string> results;  // "0.2.2 ok reason"
   Prefs held{"de", "", "prusa_pro", ""};
   std::map<std::string, std::string> files;  // "lang/fr" -> file
   std::vector<std::string> calls;
@@ -273,7 +276,7 @@ struct FakeBackend : Backend {
     ++states;
     if (offline) return Result<StateAnswer>::fail(net());
     if (!pairing.empty()) return Result<StateAnswer>::fail(Problem{pairing, "", 403, -1});
-    StateAnswer a{selection, prefs};
+    StateAnswer a{selection, prefs, firmware};
     selection.reset();
     return Result<StateAnswer>::ok(a);
   }
@@ -356,6 +359,10 @@ struct FakeBackend : Backend {
     return Result<SpoolView>::ok(s);
   }
   std::vector<EmptyWeight> savedEmpty;
+  Result<bool> firmwareResult(const std::string& version, bool ok, const std::string& reason) override {
+    results.push_back(version + (ok ? " ok " : " failed ") + reason);
+    return Result<bool>::ok(true);
+  }
   Result<std::vector<EmptyWeight>> saveEmptyWeight(const std::string& label, float grams) override {
     calls.push_back("empty");
     savedEmpty.push_back({label, grams});
@@ -842,6 +849,175 @@ void test_an_empty_spool_is_saved_for_every_station() {
   TEST_ASSERT_EQUAL(1, static_cast<int>(b.savedEmpty.size()));
 }
 
+// ---- Firmware updates ----
+
+FirmwareOffer offerOf(const std::string& version, const std::vector<std::uint8_t>& image) {
+  FirmwareOffer o;
+  o.version = version;
+  o.size = static_cast<std::int64_t>(image.size());
+  o.sha256 = std::string(64, 'a');
+  o.signature = "MEUCIQ==";
+  return o;
+}
+
+struct FakeSource : OtaSource {
+  std::vector<std::uint8_t> image;
+  std::size_t chunk = 1000;
+  int failEvery = 0;  // fail every n-th fetch once
+  int fetches = 0;
+  long fetch(const std::string&, std::int64_t offset, const ChunkSink& sink, Problem& p) override {
+    ++fetches;
+    if (failEvery > 0 && fetches % failEvery == 0) {
+      p = Problem{"net", "cut", 0, -1};
+      return -1;
+    }
+    const std::size_t n = std::min(chunk, image.size() - static_cast<std::size_t>(offset));
+    if (!sink(image.data() + offset, n)) return -1;
+    return static_cast<long>(n);
+  }
+};
+
+struct FakeTarget : OtaTarget {
+  std::vector<std::uint8_t> written;
+  bool began = false, aborted = false, finished = false, refuse = false;
+  bool begin(std::int64_t) override { return began = true; }
+  bool write(const std::uint8_t* d, std::size_t n) override {
+    if (refuse) return false;
+    written.insert(written.end(), d, d + n);
+    return true;
+  }
+  void abort() override { aborted = true; }
+  bool finish() override { return finished = true; }
+};
+
+// FakeCrypto "hashes" by counting bytes; the offer's sha256 says what it wants.
+struct FakeCrypto : OtaCrypto {
+  bool key = true;
+  bool goodSignature = true;
+  std::size_t bytes = 0;
+  std::string want = std::string(64, 'a');
+  std::string signedMessage;
+  bool hasKey() const override { return key; }
+  void hashStart() override { bytes = 0; }
+  void hashUpdate(const std::uint8_t*, std::size_t n) override { bytes += n; }
+  std::string hashHex() override { return bytes > 0 ? want : std::string(64, '0'); }
+  bool verify(const std::string& message, const std::string&) override {
+    signedMessage = message;
+    return goodSignature;
+  }
+};
+
+void test_version_order() {
+  TEST_ASSERT_TRUE(versionNewer("0.2.2", "0.2.1"));
+  TEST_ASSERT_TRUE(versionNewer("0.10.0", "0.9.9"));
+  TEST_ASSERT_FALSE(versionNewer("0.2.1", "0.2.1"));
+  TEST_ASSERT_FALSE(versionNewer("0.2.0", "0.2.1"));
+  TEST_ASSERT_FALSE(versionNewer("v1", "0.2.1"));
+  TEST_ASSERT_FALSE(versionNewer("1.2", "0.2.1"));
+  TEST_ASSERT_TRUE(versionNewer("0.2.2", "0.0.0-dev"));  // a dev build takes a release
+  TEST_ASSERT_EQUAL_STRING("pcl-spool-station firmware v1\nversion=0.2.2\nsize=12\nsha256=ab\n",
+                           firmwareMessage("0.2.2", 12, "ab").c_str());
+}
+
+void test_an_update_is_fetched_checked_and_set_to_boot() {
+  FakeSource src;
+  src.image.assign(4500, 0x5a);
+  src.failEvery = 3;  // every third fetch fails once: tried again
+  FakeTarget target;
+  FakeCrypto crypto;
+  std::vector<int> seen;
+  Problem p;
+  const auto o = offerOf("0.2.2", src.image);
+  TEST_ASSERT_EQUAL(static_cast<int>(OtaOutcome::ok),
+                    static_cast<int>(runOta(o, "0.2.1", src, target, crypto, [&](int pc) { seen.push_back(pc); }, p)));
+  TEST_ASSERT_TRUE(target.finished);
+  TEST_ASSERT_FALSE(target.aborted);
+  TEST_ASSERT_TRUE(target.written == src.image);
+  TEST_ASSERT_EQUAL(100, seen.back());
+  TEST_ASSERT_EQUAL_STRING(firmwareMessage("0.2.2", 4500, o.sha256).c_str(), crypto.signedMessage.c_str());
+}
+
+void test_a_bad_update_never_boots() {
+  std::vector<std::uint8_t> image(3000, 1);
+  Problem p;
+  auto run = [&](FakeSource& src, FakeTarget& t, FakeCrypto& c, const FirmwareOffer& o, const char* running) {
+    return runOta(o, running, src, t, c, nullptr, p);
+  };
+  {
+    FakeSource s; s.image = image; FakeTarget t; FakeCrypto c; c.goodSignature = false;
+    TEST_ASSERT_EQUAL(static_cast<int>(OtaOutcome::signature), static_cast<int>(run(s, t, c, offerOf("0.2.2", image), "0.2.1")));
+    TEST_ASSERT_TRUE(t.aborted); TEST_ASSERT_FALSE(t.finished);
+  }
+  {
+    FakeSource s; s.image = image; FakeTarget t; FakeCrypto c; c.want = std::string(64, 'b');
+    TEST_ASSERT_EQUAL(static_cast<int>(OtaOutcome::digest), static_cast<int>(run(s, t, c, offerOf("0.2.2", image), "0.2.1")));
+    TEST_ASSERT_TRUE(t.aborted); TEST_ASSERT_FALSE(t.finished);
+  }
+  {
+    FakeSource s; s.image = image; s.failEvery = 1; FakeTarget t; FakeCrypto c;  // every fetch fails
+    TEST_ASSERT_EQUAL(static_cast<int>(OtaOutcome::network), static_cast<int>(run(s, t, c, offerOf("0.2.2", image), "0.2.1")));
+    TEST_ASSERT_TRUE(t.aborted); TEST_ASSERT_EQUAL(3, s.fetches);
+  }
+  {
+    FakeSource s; s.image = image; FakeTarget t; t.refuse = true; FakeCrypto c;
+    TEST_ASSERT_EQUAL(static_cast<int>(OtaOutcome::write), static_cast<int>(run(s, t, c, offerOf("0.2.2", image), "0.2.1")));
+    TEST_ASSERT_TRUE(t.aborted);
+  }
+  {
+    FakeSource s; s.image = image; FakeTarget t; FakeCrypto c;
+    TEST_ASSERT_EQUAL(static_cast<int>(OtaOutcome::not_newer), static_cast<int>(run(s, t, c, offerOf("0.2.0", image), "0.2.1")));
+    TEST_ASSERT_FALSE(t.began);
+    c.key = false;
+    TEST_ASSERT_EQUAL(static_cast<int>(OtaOutcome::no_key), static_cast<int>(run(s, t, c, offerOf("0.2.2", image), "0.2.1")));
+    FirmwareOffer bad = offerOf("0.2.2", image);
+    bad.sha256 = "XYZ";
+    c.key = true;
+    TEST_ASSERT_EQUAL(static_cast<int>(OtaOutcome::bad_offer), static_cast<int>(run(s, t, c, bad, "0.2.1")));
+    TEST_ASSERT_FALSE(t.began);
+  }
+}
+
+void test_the_station_shows_an_offer_it_takes() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.setRunning("0.2.1");
+  std::vector<std::uint8_t> image(100, 1);
+
+  b.firmware = offerOf("0.2.1", image);  // what it runs: nothing to show
+  f.tick(0, 0.0F, false);
+  TEST_ASSERT_FALSE(f.view().update.has_value());
+
+  b.firmware = offerOf("0.2.2", image);
+  f.tick(20000, 0.0F, false);
+  TEST_ASSERT_TRUE(f.view().update.has_value());
+  TEST_ASSERT_EQUAL_STRING("0.2.2", f.view().update->version.c_str());
+
+  f.putOffUpdate();  // later: hidden until another version comes
+  f.tick(40000, 0.0F, false);
+  TEST_ASSERT_FALSE(f.view().update.has_value());
+  b.firmware = offerOf("0.2.3", image);
+  f.tick(60000, 0.0F, false);
+  TEST_ASSERT_EQUAL_STRING("0.2.3", f.view().update->version.c_str());
+
+  b.firmware.reset();  // withdrawn on the page
+  f.tick(80000, 0.0F, false);
+  TEST_ASSERT_FALSE(f.view().update.has_value());
+}
+
+void test_state_reads_a_firmware_offer() {
+  std::optional<Selection> sel;
+  std::optional<Prefs> prefs;
+  std::optional<FirmwareOffer> fw;
+  TEST_ASSERT_TRUE(parseState(R"({"selection":null,"firmware":{"version":"0.2.2","size":1534976,"sha256":"ab","signature":"MEU="}})",
+                              sel, prefs, &fw));
+  TEST_ASSERT_TRUE(fw.has_value());
+  TEST_ASSERT_EQUAL_STRING("0.2.2", fw->version.c_str());
+  TEST_ASSERT_TRUE(fw->size == 1534976);
+  TEST_ASSERT_TRUE(parseState(R"({"selection":null})", sel, prefs, &fw));
+  TEST_ASSERT_FALSE(fw.has_value());
+}
+
 void test_state_posts_and_page_selection() {
   FakeBackend b = makeBackend();
   FakeTag tag;
@@ -1015,6 +1191,11 @@ int main(int, char**) {
   RUN_TEST(test_slot_and_take_out);
   RUN_TEST(test_a_refused_slot_says_why);
   RUN_TEST(test_an_empty_spool_is_saved_for_every_station);
+  RUN_TEST(test_version_order);
+  RUN_TEST(test_an_update_is_fetched_checked_and_set_to_boot);
+  RUN_TEST(test_a_bad_update_never_boots);
+  RUN_TEST(test_the_station_shows_an_offer_it_takes);
+  RUN_TEST(test_state_reads_a_firmware_offer);
   RUN_TEST(test_state_posts_and_page_selection);
   RUN_TEST(test_back_and_home);
   RUN_TEST(test_server_url_as_typed);

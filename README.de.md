@@ -11,7 +11,7 @@ Es besteht aus zwei Teilen, beide in diesem Repository:
 
 Die Station weiß nichts über Materialien oder Datenbanken. Die Logik steckt in der Erweiterung, direkt neben Materials. Siehe [docs/architecture.md](docs/architecture.md) und die [Geräte-API](docs/device-api.md) (englisch).
 
-Stand: **frühe Entwicklung (0.2.1, nicht veröffentlicht)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**, geprüft gegen die Materials-API 0.3.1. Die Erweiterung ist gegen ein nachgebautes Materials und die OpenPrintTag-Beispiel-Tags getestet, die Logik der Firmware nativ; die Firmware baut für den ESP32-S3. Die Erweiterung lief auf Prusa Connect Local 0.1.0-beta.3 gegen eine simulierte Station. Die Firmware läuft auf der Station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) gegen Prusa Connect Local 0.1.0-beta.3: Koppeln, Wiegen, Kalibrieren, Gewichte speichern, ICODE-SLIX2-Tags lesen und schreiben und Slots zuweisen funktionieren.
+Stand: **frühe Entwicklung (0.2.2, nicht veröffentlicht)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**, geprüft gegen die Materials-API 0.3.1. Die Erweiterung ist gegen ein nachgebautes Materials und die OpenPrintTag-Beispiel-Tags getestet, die Logik der Firmware nativ; die Firmware baut für den ESP32-S3. Die Erweiterung lief auf Prusa Connect Local 0.1.0-beta.3 gegen eine simulierte Station. Die Firmware läuft auf der Station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) gegen Prusa Connect Local 0.1.0-beta.3: Koppeln, Wiegen, Kalibrieren, Gewichte speichern, ICODE-SLIX2-Tags lesen und schreiben und Slots zuweisen funktionieren.
 
 ## Bildschirme
 
@@ -53,7 +53,7 @@ Sobald die Erweiterung im Prusa Plugin Marketplace veröffentlicht ist, wird sie
 make core       # holt den Quellbaum von Prusa Connect Local nach extension/.core und baut dessen UI-Bibliotheken
 make test-extension
 make release    # baut extension/release/spool-station/ und extension/release/spool-station-<version>.tar.gz
-prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.1 -from extension/release/spool-station -approve
+prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.2 -from extension/release/spool-station -approve
 ```
 
 Den Aufruf von `com.github.aux.prusa3d.materials` freigeben. Die Seite erscheint unter Extensions als **Spool station**.
@@ -73,9 +73,12 @@ resources:
 
 | Option | Standard | Bedeutung |
 |---|---|---|
+| `firmware_public_key` | leer | Öffentlicher ECDSA-P-384-Schlüssel (PEM oder base64-DER), mit dem die Station-Firmware signiert ist. Leer schaltet Firmware-Uploads ab. |
 | `empty_weights` | Prusament (Karton) 193 g, Kunststoff 1 kg 250 g, Karton 1 kg 140 g | Leerspulengewichte, die die Station anbietet, wenn eine Spule keines hat, als Liste von `{label, grams}`. |
 
 Weitere lassen sich an der Station hinzufügen, ohne die Optionen zu ändern: eine leere Spule auf die Waage legen, dann *Einstellungen → Waage → Leere Spule wiegen*, einen Namen eingeben und speichern. Die Erweiterung behält den Wert (Materials nimmt ein Leergewicht nur beim Anlegen einer Spule an), und jede Station bietet ihn ab dann an; die Seite listet sie unter *Leergewichte*, wo sie sich löschen lassen. Höchstens 30.
+
+Firmware-Updates über die Seite brauchen bei der Installation zwei Freigaben: das Datenverzeichnis und die Upload-Route `PUT /stations/{id}/firmware` (bis 8 MiB). Einmal ein Schlüsselpaar mit `python3 firmware/tools/sign_firmware.py keygen …` erzeugen, den privaten Schlüssel aus dem Repository heraushalten und den ausgegebenen öffentlichen Schlüssel in `firmware_public_key` eintragen. Jeden Build mit `… sign --key … --version x.y.z firmware.bin out.pssfw` signieren und die `.pssfw` auf der Karte der Station hochladen; das kann nur die Person, die die Station gekoppelt hat. Die Firmware nimmt Updates nur an, wenn sie mit dem öffentlichen Schlüssel gebaut wurde: Der Build liest ihn aus `PSS_FIRMWARE_KEY_FILE` oder `~/firmware-signing.pub` (ohne ihn läuft sie normal und lehnt jedes Update ab). Die Station zeigt auf dem Startbildschirm *Update x.y.z* und installiert erst nach einem Tipp; sie prüft SHA-256 und Signatur, bevor sie das neue Image startet, und kehrt zur vorherigen Firmware zurück, wenn die neue innerhalb von drei Minuten keine Antwort vom Server bekommt.
 
 ## Station einrichten
 
@@ -118,7 +121,7 @@ Benötigt werden Go 1.26, Node 22, pnpm 11, Python 3 und PlatformIO 6.1.
 - Der Hardwaretest läuft noch (siehe Stand oben).
 - Ein hinterlegter Fingerabdruck muss neu eingetragen werden, wenn sich das Zertifikat des Servers ändert (zum Beispiel ein erneuertes Let's-Encrypt-Zertifikat); ein CA-Zertifikat vermeidet das.
 - Der API-Token liegt im NVS des ESP32 ohne Flash-Verschlüsselung. Wer die Station in der Hand hat, kann ihn auslesen; deshalb einen eigenen Token nur für die Station verwenden und ihn bei Verlust widerrufen. Auf Flash-Verschlüsselung wird bewusst verzichtet: Sie brennt eFuses unwiderruflich, ein Fehler kann das Board unbrauchbar machen, und die Station ließe sich nicht mehr per USB flashen.
-- Geplant: Firmware-Updates über Prusa Connect Local (Upload auf der Seite, signierte Images, startet die neue Version nicht, kommt die vorherige zurück), Hardwarezustand auf der Seite, Lagerort beim Wiegen setzen.
+- Geplant: Hardwarezustand auf der Seite, Lagerort beim Wiegen setzen.
 
 ## Credits
 

@@ -42,6 +42,9 @@ enum class Act : std::uint8_t {
   open_portal,
   restart,
   reset_pairing,
+  // firmware updates
+  install_update,  // the offer the view shows
+  decline_update,  // hides it until another version is offered
 };
 
 struct Action {

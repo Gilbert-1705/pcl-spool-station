@@ -6,7 +6,8 @@ For reviewers of `pcl-spool-station`. What the extension and the station can rea
 
 ### Permissions and calls
 
-- No `permissions`, no `needs`, no `egress`, no ports. The module makes no connection outside Prusa Connect.
+- No `permissions`, no `egress`, no ports. The module makes no connection outside Prusa Connect.
+- `needs: data: true` and one staged route, `PUT /stations/{id}/firmware` (up to 8 MiB): the operator approves both at install. They are only for firmware images (see "Firmware updates" below). Without them the extension runs as before and refuses uploads with `station/FIRMWARE_UNAVAILABLE`.
 - `calls: [com.github.aux.prusa3d.materials]` with `require: core-routes.call`. Every call to Materials names the person of the open request as principal, so Materials decides with that person's rights (which spools, printers and tools they may see or change). A request without a person is refused with 403 before anything is called (`internal/materials`), so no call runs with the module's own grants.
 - Materials not installed, not running or not approved answers `station/MATERIALS_UNAVAILABLE`.
 
@@ -48,7 +49,21 @@ The records live in the server's record store (`resources.db`). The manifest req
 - `tag/<uid>`: the spool a tag belongs to.
 - `empty/<spool>`: an empty-spool weight entered on the station.
 - `lang/<code>`, `skin/<id>`: uploaded files as checked and rewritten by the module.
+- `empty-weights`: empty spools weighed on a station, with name, grams, station, person and time (at most 30). Every person who operates the module may delete any of them, as with uploaded languages and skins: they are shared by all stations on purpose.
+- `fw/<sha256>`, `fwoffer/<id>`, `fwresult/<id>`: firmware images (header and signature), the image offered to a station, the last result a station reported.
 - No tokens, no addresses, no personal data. Spools and materials stay in Materials.
+
+### Firmware updates
+
+- Only the person who paired a station may upload an image for it or withdraw the offer; the check is the same as for unpairing, but an empty `paired_by` allows nobody.
+- An upload is one file made by `firmware/tools/sign_firmware.py`: a header with version, size, SHA-256 and an ECDSA P-384 signature (SHA-384 over the signed text), then the image. The signature covers `pcl-spool-station firmware v1`, the version, the size and the SHA-256, so a signed image cannot be offered under another version.
+- The module checks the header, the signature against the option `firmware_public_key` (no key: no uploads), the size (at most 4 MiB, one app slot), the SHA-256 and the first byte of an ESP32 app image before it keeps anything. A refused upload leaves no file.
+- Images live in the data directory under their SHA-256 and are removed once no station is offered them. A station fetches only the image offered to it, with its key, in chunks of 256 KiB (the host carries at most 1 MiB per answer).
+- The station checks the image again before it boots it: it writes the chunks to the free app slot (Arduino `Update`), hashes them while they come, and only when SHA-256 and the ECDSA signature (mbedTLS, the public key built into the firmware) match does it mark the slot to boot (`Update.end()`). Anything else aborts the slot; the running firmware stays. The station takes only a version newer than its own and only after a tap on its screen.
+- The public key comes into the build from `PSS_FIRMWARE_KEY_FILE` or `~/firmware-signing.pub` (`firmware/tools/firmware_key.py`); it is not in the repository, so a build from the public sources does not trust the maintainer's key. A build without a key refuses every update. The script refuses anything that is not a 120-byte P-384 public key, so a private key is never built in.
+- Rollback: the bootloader's app rollback is on. A new image runs as "pending" until its first answer from the server (network, TLS and pairing key work), then it is kept. Without that answer within 180 s, or after a crash before it, the bootloader starts the previous firmware, which reports `rolled_back`. The version being installed is kept in NVS (`pss-ota/pending`) only to report the outcome.
+- No secure boot and no flash encryption (they burn eFuses): whoever can flash the station over USB can still run any firmware on it. The signature protects the way over the network, not the device in someone's hands.
+- The private key never goes into the repository or the extension.
 
 ## Station (firmware)
 
@@ -60,7 +75,7 @@ The records live in the server's record store (`resources.db`). The manifest req
   - **CA certificate** (PEM, at most 3000 bytes): mbedTLS checks the chain and the host name; a failed check is reported as "certificate not trusted".
   - **No check**, only when the checkbox is ticked: encrypted, any certificate accepted (`setInsecure()`).
 - The setup portal (`192.168.4.1`) runs only while the setup is incomplete or after "Setup" is chosen on the station. Its network is WPA2 with a 10-character password from the ESP32's hardware random number generator, new at every start and shown only on the station's screen. The form never shows the stored Wi-Fi password or token; empty fields keep them. Values are HTML-escaped.
-- No other services: no web server outside the portal, no OTA, no mDNS.
+- No other services: no web server outside the portal, no mDNS. Updates are fetched by the station from the module (see "Firmware updates"); nothing listens for them.
 
 ### Stored data
 

@@ -173,6 +173,16 @@ PSS_TEXT(err_nfc_write, "Writing the tag failed", "Tag schreiben fehlgeschlagen"
 PSS_TEXT(err_nfc_read, "Reading the tag failed", "Tag lesen fehlgeschlagen")
 PSS_TEXT(err_weight_unstable, "Wait until the weight is steady", "Warten, bis das Gewicht ruhig ist")
 PSS_TEXT(err_pack, "The language or look could not be loaded", "Sprache oder Farben konnten nicht geladen werden")
+PSS_TEXT(update_banner, "Update %s", "Update %s")
+PSS_TEXT(update_title, "Firmware update", "Firmware-Update")
+PSS_TEXT(update_ask, "Install firmware %s? The station restarts and is out of use for about a minute.", "Firmware %s installieren? Die Station startet neu und ist etwa eine Minute nicht nutzbar.")
+PSS_TEXT(update_install, "Install", "Installieren")
+PSS_TEXT(update_later, "Later", "Sp\303\244ter")
+PSS_TEXT(update_running, "Installing the update: %s", "Update wird installiert: %s")
+PSS_TEXT(update_keep_power, "Keep the station plugged in.", "Station nicht vom Strom trennen.")
+PSS_TEXT(update_failed, "Update failed: %s", "Update fehlgeschlagen: %s")
+PSS_TEXT(update_done, "Firmware %s installed", "Firmware %s installiert")
+PSS_TEXT(update_rolled_back, "Firmware %s did not start; the previous one runs again", "Firmware %s startete nicht; die vorherige l\303\244uft wieder")
 #endif
 #ifdef PSS_LANG
 PSS_LANG("en", "English")

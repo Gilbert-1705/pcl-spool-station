@@ -174,6 +174,16 @@
     "err_nfc_write": "Writing the tag failed",
     "err_nfc_read": "Reading the tag failed",
     "err_weight_unstable": "Wait until the weight is steady",
-    "err_pack": "The language or look could not be loaded"
+    "err_pack": "The language or look could not be loaded",
+    "update_banner": "Update %s",
+    "update_title": "Firmware update",
+    "update_ask": "Install firmware %s? The station restarts and is out of use for about a minute.",
+    "update_install": "Install",
+    "update_later": "Later",
+    "update_running": "Installing the update: %s",
+    "update_keep_power": "Keep the station plugged in.",
+    "update_failed": "Update failed: %s",
+    "update_done": "Firmware %s installed",
+    "update_rolled_back": "Firmware %s did not start; the previous one runs again"
   }
 }

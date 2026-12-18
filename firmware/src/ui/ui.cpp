@@ -258,6 +258,7 @@ enum class UiPage : std::uint8_t {
   about,
   book,
   restart,
+  update,  // the confirmation before a firmware update, from home
 };
 UiPage page = UiPage::none;
 
@@ -346,7 +347,8 @@ void topBar(const std::string& title, bool backButton) {
   std::string net = status.wifi ? LV_SYMBOL_WIFI : LV_SYMBOL_WARNING;
   if (status.wifi && !view.online) net += " " LV_SYMBOL_CLOSE;
   label(bar, net, &pss_font_20, view.online ? kSuccess : kError);
-  if (!backButton) {
+  // No way out of a running update: it ends in a restart or a message.
+  if (!backButton && view.updatePercent < 0) {
     lv_obj_t* gear = button(bar, LV_SYMBOL_SETTINGS, Act::settings);
     lv_obj_set_size(gear, 48, 36);
   }
@@ -597,6 +599,12 @@ void drawHome(lv_obj_t* c) {
   lv_obj_t* add = button(r, (std::string(LV_SYMBOL_PLUS " ") + t(T::home_create_spool)).c_str(), Act::create_spool);
   actionSize(add);
   secondary(add);
+  if (view.update) {
+    // An update the station takes: offered here, installed only after a tap.
+    lv_obj_t* up = pageButton(c, (std::string(LV_SYMBOL_DOWNLOAD " ") + fmt(T::update_banner, view.update->version)).c_str(),
+                              UiPage::update);
+    secondary(up);
+  }
 }
 
 // ---- Choosing a spool ----
@@ -1021,6 +1029,40 @@ void drawRestart(lv_obj_t* c) {
   actionSize(button(r, (std::string(LV_SYMBOL_POWER " ") + t(T::settings_restart)).c_str(), Act::restart));
 }
 
+// ---- Firmware updates ----
+
+// drawUpdate asks before the station installs the offered firmware.
+void drawUpdate(lv_obj_t* c) {
+  lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_gap(c, 16, 0);
+  if (!view.update) return;
+  lv_obj_t* q = label(c, fmt(T::update_ask, view.update->version), &pss_font_20);
+  lv_obj_set_width(q, LV_PCT(90));
+  lv_label_set_long_mode(q, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_text_align(q, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_t* r = row(c);
+  lv_obj_set_flex_align(r, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_gap(r, 12, 0);
+  lv_obj_t* later = button(r, t(T::update_later), Act::decline_update);
+  actionSize(later);
+  secondary(later);
+  actionSize(button(r, (std::string(LV_SYMBOL_DOWNLOAD " ") + t(T::update_install)).c_str(), Act::install_update));
+}
+
+// drawUpdating shows a running update; nothing on it can be tapped.
+void drawUpdating(lv_obj_t* c) {
+  lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_gap(c, 16, 0);
+  lv_obj_t* l = label(c, fmt(T::update_running, std::to_string(view.updatePercent) + " %"), &pss_font_28);
+  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_t* bar = lv_bar_create(c);
+  lv_obj_set_size(bar, LV_PCT(80), 18);
+  lv_bar_set_range(bar, 0, 100);
+  lv_bar_set_value(bar, view.updatePercent, LV_ANIM_OFF);
+  lv_obj_set_style_bg_color(bar, kAccent, LV_PART_INDICATOR);
+  lv_obj_set_style_text_align(label(c, t(T::update_keep_power), &pss_font_20, kMuted), LV_TEXT_ALIGN_CENTER, 0);
+}
+
 // ---- Calibration, in two steps ----
 
 void stepLine(lv_obj_t* c, int n) {
@@ -1098,6 +1140,7 @@ const char* pageTitle(UiPage p) {
     case UiPage::about: return t(T::settings_about);
     case UiPage::book: return t(T::spool_book);
     case UiPage::restart: return t(T::settings_restart);
+    case UiPage::update: return t(T::update_title);
     default: return nullptr;
   }
 }
@@ -1116,6 +1159,7 @@ bool drawPage(lv_obj_t* c) {
     case UiPage::about: drawAbout(c); return true;
     case UiPage::book: drawBook(c); return true;
     case UiPage::restart: drawRestart(c); return true;
+    case UiPage::update: drawUpdate(c); return true;
     default: return false;
   }
 }
@@ -1211,7 +1255,8 @@ std::string signature() {
                   std::to_string(view.writeBlock) + "|" + view.query + std::to_string(view.inStock) +
                   std::to_string(view.materials.size()) + std::to_string(view.spools.size()) +
                   std::to_string(view.printers.size()) + "|" + std::to_string(static_cast<int>(view.pairing)) +
-                  status.pairCode + status.tlsSeen;
+                  status.pairCode + status.tlsSeen + "|" + (view.update ? view.update->version : std::string()) +
+                  std::to_string(view.updatePercent);
   // The confirmation shows what the weight would make of the spool, and the
   // start screen's hint follows the steadiness.
   if (page == UiPage::book || view.screen == Screen::home) s += "|" + std::to_string(view.stable);
@@ -1239,7 +1284,9 @@ void redraw() {
   // The screen's own pages belong to the settings, except the confirmation
   // before saving, which belongs to the spool.
   const bool bookPage = page == UiPage::book;
-  if ((bookPage && view.screen != Screen::spool) || (!bookPage && page != UiPage::none && view.screen != Screen::settings)) {
+  const bool updatePage = page == UiPage::update;
+  if ((bookPage && view.screen != Screen::spool) || (updatePage && (view.screen != Screen::home || !view.update)) ||
+      (!bookPage && !updatePage && page != UiPage::none && view.screen != Screen::settings)) {
     page = UiPage::none;
   }
   // A calibration that worked finishes its steps.
@@ -1250,17 +1297,21 @@ void redraw() {
   if (page == UiPage::emptySpool && view.message.key == T::empty_saved) page = UiPage::scale;
 
   const char* title = page != UiPage::none ? pageTitle(page) : titleOf(view.screen);
+  if (view.updatePercent >= 0) title = t(T::update_title);
   topBar(setup ? t(T::setup_title)
                : title != nullptr ? title
                                   : (view.stationName.empty() ? t(T::home_title) : view.stationName.c_str()),
          // Home and pairing are start screens: they offer the settings, not "back".
-         page != UiPage::none || (view.screen != Screen::home && view.screen != Screen::pairing && !setup));
+         view.updatePercent < 0 &&
+             (page != UiPage::none || (view.screen != Screen::home && view.screen != Screen::pairing && !setup)));
 
   lv_obj_t* c = nullptr;
   body(c);
   content = c;
 
-  if (setup) {
+  if (view.updatePercent >= 0) {
+    drawUpdating(c);
+  } else if (setup) {
     drawSetup(c);
   } else if (!drawPage(c)) {
     switch (view.screen) {

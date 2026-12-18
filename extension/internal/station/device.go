@@ -251,6 +251,10 @@ func (s *Service) state(w http.ResponseWriter, r *http.Request) {
 	// The prefs, so a change on the page reaches the station within seconds.
 	if rec, err := s.record(r.Context(), in.Station); err == nil {
 		out["prefs"] = s.prefsOf(r.Context(), rec)
+		// A firmware update offered on the page, unless it runs already.
+		if offer := s.offerFor(r.Context(), in.Station, rec.Firmware); offer != nil {
+			out["firmware"] = offer
+		}
 	}
 
 	answer(w, http.StatusOK, out)

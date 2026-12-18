@@ -174,6 +174,16 @@
     "err_nfc_write": "Tag schreiben fehlgeschlagen",
     "err_nfc_read": "Tag lesen fehlgeschlagen",
     "err_weight_unstable": "Warten, bis das Gewicht ruhig ist",
-    "err_pack": "Sprache oder Farben konnten nicht geladen werden"
+    "err_pack": "Sprache oder Farben konnten nicht geladen werden",
+    "update_banner": "Update %s",
+    "update_title": "Firmware-Update",
+    "update_ask": "Firmware %s installieren? Die Station startet neu und ist etwa eine Minute nicht nutzbar.",
+    "update_install": "Installieren",
+    "update_later": "Später",
+    "update_running": "Update wird installiert: %s",
+    "update_keep_power": "Station nicht vom Strom trennen.",
+    "update_failed": "Update fehlgeschlagen: %s",
+    "update_done": "Firmware %s installiert",
+    "update_rolled_back": "Firmware %s startete nicht; die vorherige läuft wieder"
   }
 }

@@ -94,6 +94,18 @@ made on the PCL page, which the station opens:
 `prefs` is as in the hello answer, so a change on the page reaches the
 station within seconds.
 
+When a firmware image is offered to the station and it does not run that
+version, the answer carries it:
+
+```json
+{ "firmware": { "version": "0.2.2", "size": 1534976,
+  "sha256": "<64 hex digits>", "signature": "<base64 DER, ECDSA P-384>" } }
+```
+
+The signature covers the text
+`pcl-spool-station firmware v1\nversion=<v>\nsize=<n>\nsha256=<hex>\n`.
+The station asks on its screen before it fetches the image.
+
 ## Reading
 
 ### `POST /device/v1/tags/read`
@@ -242,6 +254,35 @@ A person chose on the station. Either field may be left out.
 
 Answers the prefs as above; `station/UNKNOWN_ASSET` for an unknown code or id.
 
+## Firmware
+
+### `POST /device/v1/firmware/chunk`
+
+```json
+{ "station": "st_…", "sha256": "<the offered image>", "offset": 262144 }
+```
+
+Answers up to 256 KiB of the image from `offset` as
+`application/octet-stream`; the last chunk is shorter. Only the image
+offered to this station: anything else is `station/NO_FIRMWARE_OFFER`.
+
+### `POST /device/v1/firmware/result`
+
+```json
+{ "station": "st_…", "version": "0.2.2", "ok": false, "reason": "signature" }
+```
+
+What the station reports after an update; `reason` is cut to 120
+characters. `ok` with the offered version ends the offer.
+
+### Page: `PUT /stations/{id}/firmware`, `DELETE /stations/{id}/firmware`
+
+`PUT` takes a `.pssfw` file from `firmware/tools/sign_firmware.py` as the
+request body (a staged route: the operator approves it and the data
+directory at install). Only the person who paired the station. `DELETE`
+withdraws the offer. `GET /stations` shows the offer and the last result
+under `update`.
+
 ## Error codes
 
 | code | status | the station shows |
@@ -260,6 +301,10 @@ Answers the prefs as above; `station/UNKNOWN_ASSET` for an unknown code or id.
 | `station/TOOL_BUSY` | 409 | assign or unassign: the printer is busy or in a state the rules do not trust; `detail` is the state |
 | `station/TOOL_FROM_NFC` | 409 | assign: the printer read the spool in this tool off its NFC tag |
 | `station/STORE_UNAVAILABLE` | 503 | the server's record store did not answer (generic error on the station) |
+| `station/FIRMWARE_UNAVAILABLE` | 503 | (page only) no data directory or upload route granted |
+| `station/FIRMWARE_KEY_MISSING` | 503 | (page only) the option `firmware_public_key` is empty |
+| `station/BAD_FIRMWARE` | 400 | (page only) the image was refused; `detail` says why |
+| `station/NO_FIRMWARE_OFFER` | 404 | no such image is offered to this station |
 | `station/TOO_MANY_EMPTY_WEIGHTS` | 409 | 30 empty weights saved: delete one on the page |
 | `station/UNKNOWN_EMPTY_WEIGHT` | 404 | (page only) no saved empty weight with this id |
 | `station/UNKNOWN_ASSET` | 404 | no such language or skin |

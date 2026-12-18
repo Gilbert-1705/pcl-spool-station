@@ -22,7 +22,9 @@
     type Station,
     swatch,
     unpairStation,
+    uploadFirmware,
     withdraw,
+    withdrawFirmware,
   } from '../api';
   import { heldHost } from '../host';
   import EmptyCard from './empty-card.svelte';
@@ -65,6 +67,37 @@
     try {
       await unpairStation(station.id);
       unpairing = '';
+      await load();
+    } catch (error) {
+      problem = explain(error);
+    }
+  };
+
+  // Firmware: the station an upload is running for.
+  let uploading = $state('');
+
+  const offerFirmware = async (station: Station, input: HTMLInputElement): Promise<void> => {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    uploading = station.id;
+    problem = '';
+    notice = '';
+    try {
+      const offer = await uploadFirmware(station.id, file);
+      notice = t('firmware.offered', { version: offer.version, station: station.name });
+      await load();
+    } catch (error) {
+      problem = explain(error);
+    } finally {
+      uploading = '';
+    }
+  };
+
+  const withdrawOffer = async (station: Station): Promise<void> => {
+    try {
+      await withdrawFirmware(station.id);
       await load();
     } catch (error) {
       problem = explain(error);
@@ -281,6 +314,46 @@
               <Button variant="ghost" size="sm" onclick={() => (unpairing = station.id)}>{t('pair.unpair')}</Button>
             {/if}
           </div>
+
+          {#if station.pairing.state === 'paired' && station.pairing.paired_by_you}
+            <div class="flex flex-col gap-1 text-sm">
+              <span class="font-semibold">{t('firmware.title')}</span>
+              {#if station.update?.offer}
+                <p class="flex flex-wrap items-center gap-2">
+                  {t('firmware.offer', {
+                    version: station.update.offer.version,
+                    size: formatNumber(station.update.offer.size / 1048576, { maximumFractionDigits: 2 }),
+                  })}
+                  <Button variant="ghost" size="sm" onclick={() => void withdrawOffer(station)}>
+                    {t('firmware.withdraw')}
+                  </Button>
+                </p>
+              {/if}
+              {#if station.update?.result}
+                <p class={station.update.result.ok ? '' : 'text-destructive-text'}>
+                  {station.update.result.ok
+                    ? t('firmware.ok', {
+                        version: station.update.result.version,
+                        at: formatDateTime(station.update.result.at),
+                      })
+                    : t('firmware.failed', {
+                        version: station.update.result.version,
+                        reason: station.update.result.reason ?? '',
+                      })}
+                </p>
+              {/if}
+              <label class="flex flex-wrap items-center gap-2">
+                {t('firmware.upload')}
+                <input
+                  type="file"
+                  accept=".pssfw"
+                  disabled={uploading === station.id}
+                  onchange={(event) => void offerFirmware(station, event.currentTarget)}
+                />
+              </label>
+              <span class="text-muted-foreground">{t('firmware.help')}</span>
+            </div>
+          {/if}
 
           {#if unpairing === station.id}
             <p class="flex flex-wrap items-center gap-2 text-sm">

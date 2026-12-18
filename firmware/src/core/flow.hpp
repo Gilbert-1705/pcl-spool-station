@@ -20,6 +20,7 @@ namespace pss {
 struct StateAnswer {
   std::optional<Selection> selection;
   std::optional<Prefs> prefs;
+  std::optional<FirmwareOffer> firmware;
 };
 
 // Backend is the device API. PclClient implements it over HTTPS; tests fake it.
@@ -43,6 +44,8 @@ class Backend {
   // saveEmptyWeight keeps a weighed empty spool for every station; the
   // answer is the list the stations offer now.
   virtual Result<std::vector<EmptyWeight>> saveEmptyWeight(const std::string& label, float grams) = 0;
+  // firmwareResult reports what became of an offered update.
+  virtual Result<bool> firmwareResult(const std::string& version, bool ok, const std::string& reason) = 0;
   virtual Result<SpoolView> assign(std::int64_t id, const std::string& printer, const std::string& tool) = 0;
   virtual Result<SpoolView> unassign(std::int64_t id, const std::string& printer, const std::string& tool) = 0;
   virtual Result<Plan> plan(const std::string& uid, std::int64_t spool, const std::vector<std::uint8_t>& memory) = 0;
@@ -139,6 +142,11 @@ struct View {
   int writeBlock = -1;  // the block being written, for the progress line
   int writeBlocks = 0;
 
+  // A firmware update the page offers and this station takes (newer than it
+  // runs, not put off), and how far its download is: -1 when none runs.
+  std::optional<FirmwareOffer> update;
+  int updatePercent = -1;
+
   bool busy = false;
   Message message;
 };
@@ -165,6 +173,12 @@ class Flow {
   // or built in, before the network is up.
   void boot(const std::string& lang, const std::string& skin, bool pending);
   void setOnline(bool online);
+  // setRunning names the firmware version this station runs, for offers.
+  void setRunning(const std::string& version) { running_ = version; }
+  // putOffUpdate hides the offered version until another one is offered.
+  void putOffUpdate();
+  // updateProgress shows a running update, -1 when it ended.
+  void updateProgress(int percent);
 
   // connect says hello; it sets the name, presets, language and skin.
   bool connect();
@@ -233,6 +247,9 @@ class Flow {
   void onScale(float grossG, bool stable);
 
   bool creating_ = false;  // createSpool: the material picked next gets a new spool
+  std::string running_;      // the firmware version this station runs
+  std::string putOff_;       // an offered version put off on the screen
+  void takeOffer(const std::optional<FirmwareOffer>& offer);
   bool autoBook_ = false;
   bool spoolOnScale_ = false;
   void onTagGone(std::uint32_t nowMs, float grossG);
