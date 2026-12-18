@@ -27,7 +27,7 @@ import (
 
 const (
 	name    = "spool-station"
-	release = extension.Version("0.3.0")
+	release = extension.Version("0.2.1")
 )
 
 //go:embed openapi.json
