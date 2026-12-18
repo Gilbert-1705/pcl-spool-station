@@ -491,6 +491,39 @@ void test_without_auto_book_nothing_is_booked_but_taking_off_goes_home() {
   TEST_ASSERT_EQUAL(Screen::home, f.view().screen);
 }
 
+void test_tag_taken_away_closes_the_spool_after_a_while() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.tagArrived("E0040108AAAAAAAA", tag.mem);
+  f.tick(1000, 0.0F, true);
+  f.tagLeft();
+  f.tick(2000, 0.0F, true);
+  f.tick(2000 + Flow::kTagGoneMs - 100, 0.0F, true);
+  TEST_ASSERT_EQUAL(Screen::spool, f.view().screen);  // not yet
+  f.tick(2000 + Flow::kTagGoneMs + 100, 0.0F, true);
+  TEST_ASSERT_EQUAL(Screen::home, f.view().screen);
+  TEST_ASSERT_FALSE(f.view().spool.has_value());
+}
+
+void test_tag_back_or_spool_on_the_scale_keeps_the_spool() {
+  FakeBackend b = makeBackend();
+  FakeTag tag;
+  Flow f(b, tag, noCache);
+  f.tagArrived("E0040108AAAAAAAA", tag.mem);
+  f.tick(1000, 0.0F, true);
+  f.tagLeft();
+  f.tick(2000, 0.0F, true);
+  f.tagArrived("E0040108AAAAAAAA", tag.mem);  // back in time
+  f.tick(2000 + Flow::kTagGoneMs + 100, 0.0F, true);
+  TEST_ASSERT_EQUAL(Screen::spool, f.view().screen);
+
+  f.tagLeft();
+  f.tick(40000, 1012.0F, true);  // the spool still lies on the scale
+  f.tick(40000 + Flow::kTagGoneMs + 100, 1012.0F, true);
+  TEST_ASSERT_EQUAL(Screen::spool, f.view().screen);
+}
+
 void test_new_spool_from_the_start_screen() {
   FakeBackend b = makeBackend();
   FakeTag tag;
@@ -907,6 +940,8 @@ int main(int, char**) {
   RUN_TEST(test_known_tag_opens_its_spool_and_books);
   RUN_TEST(test_auto_book_books_once_and_taking_off_goes_home);
   RUN_TEST(test_without_auto_book_nothing_is_booked_but_taking_off_goes_home);
+  RUN_TEST(test_tag_taken_away_closes_the_spool_after_a_while);
+  RUN_TEST(test_tag_back_or_spool_on_the_scale_keeps_the_spool);
   RUN_TEST(test_new_spool_from_the_start_screen);
   RUN_TEST(test_unknown_empty_weight_is_asked_once);
   RUN_TEST(test_choose_spool_then_write_a_blank_tag);

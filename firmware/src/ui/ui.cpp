@@ -338,6 +338,9 @@ void topBar(const std::string& title, bool backButton) {
     lv_obj_set_style_arc_width(sp, 3, LV_PART_INDICATOR);
   }
 
+  // A tag on the reader: dim while it is read, in the accent once it is.
+  if (view.tagPresent) label(bar, PSS_SYMBOL_TAG, &pss_font_20, view.tagRead ? kAccent : kMuted);
+
   std::string net = status.wifi ? LV_SYMBOL_WIFI : LV_SYMBOL_WARNING;
   if (status.wifi && !view.online) net += " " LV_SYMBOL_CLOSE;
   label(bar, net, &pss_font_20, view.online ? kSuccess : kError);

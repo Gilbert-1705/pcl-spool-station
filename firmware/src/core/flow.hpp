@@ -208,6 +208,9 @@ class Flow {
   static constexpr float kOnScaleG = 50.0F;
   static constexpr float kOffScaleG = 20.0F;
   static constexpr float kAutoBookStepG = 2.0F;
+  // A spool screen a tag was on closes kTagGoneMs after the tag left, unless
+  // a spool lies on the scale.
+  static constexpr std::uint32_t kTagGoneMs = 30000U;
   // say shows a message from outside the flow (the settings: tare, calibration).
   void say(T key, const std::string& detail, bool error) {
     view_.message = Message{key, detail, error};
@@ -223,6 +226,9 @@ class Flow {
   bool creating_ = false;  // createSpool: the material picked next gets a new spool
   bool autoBook_ = false;
   bool spoolOnScale_ = false;
+  void onTagGone(std::uint32_t nowMs, float grossG);
+  bool tagWasHere_ = false;           // a tag was on while this spool showed
+  std::uint32_t tagGoneSince_ = 0;    // when it left, 0 while it is there
   std::int64_t autoBookedSpool_ = 0;
   float autoBookedG_ = 0;
 
