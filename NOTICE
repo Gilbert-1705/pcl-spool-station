@@ -18,7 +18,13 @@ This project builds on, but does not contain, the following works:
   firmware/tools/st25r3916-i2c-no-irq.patch modifies three of its files
   after the checkout (polling the interrupt registers on I2C without an
   interrupt line). The patch and the patched files are under SLA0052, not
-  under this repository's MIT licence.
+  under this repository's MIT licence; the licence text goes with the patch
+  as firmware/tools/st25r3916-i2c-no-irq.LICENSE (SLA0052 Rev 3, as in the
+  driver at the pinned commit). In short: source passed on keeps the notice,
+  conditions and disclaimer; a firmware image on the station or as an update
+  for it needs none; the code runs only with an STMicroelectronics NFC reader
+  (the M5Stack Unit NFC carries an ST25R3916); STMicroelectronics' name is
+  not used to promote this project.
 - LVGL (MIT), LovyanGFX (FreeBSD), Adafruit NAU7802 and BusIO (BSD),
   ArduinoJson (MIT): PlatformIO libraries, fetched at build time.
 - Montserrat (SIL Open Font License 1.1) and Font Awesome 5 Free (SIL Open

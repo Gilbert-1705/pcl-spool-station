@@ -57,6 +57,39 @@ void PclClient::configure(const std::string& server, const std::string& token, c
   tls_ = tls;
 }
 
+namespace {
+
+// SinkStream passes what HTTPClient::writeToStream writes on to a ChunkSink.
+// A refusal (flash write failed) stops the download.
+class SinkStream : public Stream {
+ public:
+  explicit SinkStream(const ChunkSink& sink) : sink_(sink) {}
+  using Print::write;
+  size_t write(uint8_t b) override { return write(&b, 1); }
+  size_t write(const uint8_t* data, size_t len) override {
+    if (refused_) return 0;
+    if (!sink_(data, len)) {
+      refused_ = true;
+      return 0;
+    }
+    handed_ += static_cast<long>(len);
+    return len;
+  }
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+  void flush() override {}
+  long handed() const { return handed_; }
+  bool refused() const { return refused_; }
+
+ private:
+  const ChunkSink& sink_;
+  long handed_ = 0;
+  bool refused_ = false;
+};
+
+}  // namespace
+
 PclClient::Answer PclClient::request(const char* method, const std::string& path, const std::string& body,
                                      const ChunkSink* sink) {
   Answer a;
@@ -135,31 +168,18 @@ PclClient::Answer PclClient::request(const char* method, const std::string& path
       http.sendRequest(method, reinterpret_cast<std::uint8_t*>(const_cast<char*>(sent.data())), sent.size());
   if (status > 0 && sink != nullptr && status == 200) {
     // A firmware chunk: hand it over in pieces, never all in RAM.
+    // writeToStream reads the body as HTTP sends it, with a length or
+    // chunked (PCL answers chunked), and gives SinkStream only the data.
     a.status = status;
     takeTime(std::string(http.header("Date").c_str()));
-    const int length = http.getSize();
-    WiFiClient* stream = http.getStreamPtr();
-    std::uint8_t piece[2048];
-    long handed = 0;
-    std::uint32_t quietSince = millis();
-    while (stream != nullptr && (length < 0 || handed < length)) {
-      const int ready = stream->available();
-      if (ready <= 0) {
-        if (!http.connected() || millis() - quietSince > 8000) break;
-        delay(2);
-        continue;
-      }
-      const int n = stream->readBytes(piece, std::min<int>(ready, static_cast<int>(sizeof piece)));
-      if (n <= 0) break;
-      quietSince = millis();
-      if (!(*sink)(piece, static_cast<std::size_t>(n))) {
-        handed = -1;
-        break;
-      }
-      handed += n;
+    SinkStream out(*sink);
+    const int written = http.writeToStream(&out);
+    a.streamed = out.handed() > 0 ? out.handed() : -1;
+    if (out.refused()) {
+      a.streamed = -1;
+    } else if (written < 0) {
+      a.why = std::string("image cut off: ") + HTTPClient::errorToString(written).c_str();
     }
-    a.streamed = (length >= 0 && handed != length) ? (handed > 0 ? handed : -1) : handed;
-    if (length >= 0 && handed >= 0 && handed != length) a.why = "image cut off";
   } else if (status > 0) {
     a.status = status;
     a.body = std::string(http.getString().c_str());
