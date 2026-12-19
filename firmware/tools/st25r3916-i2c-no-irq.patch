@@ -1,8 +1,9 @@
 # Modification of the ST25R3916 driver by ELECHOUSE (commit 16eb6c7), applied by
 # tools/fetch_nfc.py after the checkout. The patched files stay under
-# STMicroelectronics' licence SLA0052 (see .nfc/ST25R3916/*/LICENSE), which
-# permits modified use with ST NFC readers; this file is not under the MIT
-# licence of this repository.
+# STMicroelectronics' licence SLA0052, which permits modified use with ST NFC
+# readers; this file is not under the MIT licence of this repository. The
+# licence text with its conditions and disclaimer, as in the driver at that
+# commit, is in st25r3916-i2c-no-irq.LICENSE next to this file.
 #
 # The driver needs an interrupt line even on I2C. The M5Stack Unit NFC has
 # none (Grove: 5V, GND, SDA, SCL), so begin() failed with ERR_PARAM. With
