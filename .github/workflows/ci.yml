@@ -124,3 +124,18 @@ jobs:
       - name: Build the station firmware
         working-directory: firmware
         run: pio run -e station
+
+      - name: Full image as the release builds it
+        # Same merge as firmware-release.yml, so a change that breaks the
+        # release images fails here and not at release time. This build has
+        # no firmware key; the release build gets one.
+        working-directory: firmware
+        run: |
+          build=.pio/build/station
+          "$RUNNER_TEMP/pio-venv/bin/python" "$HOME/.platformio/packages/tool-esptoolpy/esptool.py" \
+            --chip esp32s3 merge_bin -o "$RUNNER_TEMP/full.bin" \
+            --flash_mode keep --flash_freq keep --flash_size keep \
+            0x0 "$build/bootloader.bin" 0x8000 "$build/partitions.bin" \
+            0xe000 "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
+            0x10000 "$build/firmware.bin"
+          ls -l "$RUNNER_TEMP/full.bin"

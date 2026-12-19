@@ -11,7 +11,7 @@ It has two parts, both in this repository:
 
 The station knows nothing about materials or databases. The extension does the thinking, next to Materials. See [docs/architecture.md](docs/architecture.md) and the [device API](docs/device-api.md).
 
-Status: **early development (0.2.3, not released)**. Built against Prusa Connect Local **v0.1.0-beta.3** and checked against the Materials API 0.3.1. The extension is tested against a simulated Materials extension and the OpenPrintTag sample tags; the firmware's logic is tested natively and the firmware builds for the ESP32-S3. The extension has run on Prusa Connect Local 0.1.0-beta.3 against a simulated station. The firmware runs on the station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) against Prusa Connect Local 0.1.0-beta.3: pairing, weighing, calibration, saving weights, reading and writing ICODE SLIX2 tags and assigning slots work.
+Status: **beta (0.2.3, first public release)**. Built against Prusa Connect Local **v0.1.0-beta.3** and checked against the Materials API 0.3.1. The extension is tested against a simulated Materials extension and the OpenPrintTag sample tags; the firmware's logic is tested natively and the firmware builds for the ESP32-S3. The extension has run on Prusa Connect Local 0.1.0-beta.3 against a simulated station. The firmware runs on the station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) against Prusa Connect Local 0.1.0-beta.3: pairing, weighing, calibration, saving weights, reading and writing ICODE SLIX2 tags and assigning slots work.
 
 ## Screens
 
@@ -82,7 +82,7 @@ Firmware updates through the page need two approvals at install: the data direct
 
 ## Set up the station
 
-1. Build and flash the firmware (needs Python 3, Node 22 and PlatformIO 6.1): `cd firmware && pio run -e station -t upload`. The build fetches the NFC library and converts the fonts.
+1. Flash the firmware, either a release image or your own build (see "Firmware: release images or your own build" below).
 2. On first start the station opens a Wi-Fi network `PCL-Spool-xxxx`. Its password is shown on the station's screen. Join it and open `http://192.168.4.1`.
 3. Enter your Wi-Fi, the address of Prusa Connect Local (for example `https://connect.example` or `http://192.0.2.10:8080`), an API token and the language. Create the token in Prusa Connect under Settings → API credentials, with scope **operate**. Use a token for this station only.
 4. For an `https://` address, choose how the station trusts the server (section "Only for https://" in the form):
@@ -95,6 +95,21 @@ Firmware updates through the page need two approvals at install: the data direct
 6. Tare the empty scale and calibrate it with a known weight under Settings.
 
 Language and look can be changed on the station (Settings → Language and look) or for each station on the page.
+
+### Firmware: release images or your own build
+
+**Release image.** Each [release](../../releases) carries the firmware built by GitHub Actions from the tagged commit:
+
+- `pcl-spool-station-<version>-full.bin`: bootloader, partition table and firmware in one file, for the first flash over USB:
+  `esptool.py --chip esp32s3 write_flash 0x0 pcl-spool-station-<version>-full.bin`
+- `pcl-spool-station-<version>-app.bin`: the firmware alone, the image the maintainer signs for updates through the page.
+- `SHA256SUMS` for both.
+
+A release image has the maintainer's public firmware key built in. It takes updates only if they are signed with the maintainer's key: put the public key from the release notes into the option `firmware_public_key` and upload the signed `.pssfw` files from later releases. You cannot sign updates for it yourself.
+
+**Your own build.** To sign your own updates, build the firmware with your own key (needs Python 3, Node 22 and PlatformIO 6.1). Make a key pair once (`python3 firmware/tools/sign_firmware.py keygen --private ~/firmware-signing.pem --public ~/firmware-signing.pub`), then `cd firmware && pio run -e station -t upload`. The build fetches the NFC library, converts the fonts and builds in the public key from `~/firmware-signing.pub` (or `PSS_FIRMWARE_KEY_FILE`). Without a key file the firmware runs normally and refuses every update.
+
+The NFC driver in every firmware image is STMicroelectronics code under SLA0052: use the firmware only with the ST25R3916 reader it is built for (see [NOTICE](NOTICE)).
 
 ## Network and security
 
@@ -118,7 +133,6 @@ Go 1.26, Node 22, pnpm 11, Python 3 and PlatformIO 6.1 are needed.
 
 ## Limitations and plans
 
-- The hardware test is still running (see the status above).
 - A pinned fingerprint has to be entered again when the server's certificate changes (for example a renewed Let's Encrypt certificate); a CA certificate avoids that.
 - The API token is kept in the ESP32's NVS without flash encryption. Someone with the station in hand can read it; use a token for this station only and revoke it when the station is lost. Flash encryption is left out on purpose: it burns eFuses for good, a mistake can make the board unusable, and the station could no longer be flashed over USB.
 - Planned: hardware status on the page, setting a location while weighing.

@@ -118,7 +118,7 @@ The station asks on its screen before it fetches the image.
 { "format": "openprinttag",
   "spool": { "id": 42, "uuid": "…", "material": "PLA Galaxy Black", "brand": "Prusament",
              "type": "PLA", "color": "#3D3E3DFF", "remaining_g": 734, "empty_g": 193,
-             "location": "Shelf", "tool": { "printer": "Mark I", "tool": "slot-2" } },
+             "location": "Shelf", "tool": { "printer": "Printer A", "tool": "slot-2" } },
   "material": { "uuid": "…", "name": "PLA Galaxy Black", "brand": "Prusament", "type": "PLA", "color": "#3D3E3DFF" },
   "match": "link" }
 ```

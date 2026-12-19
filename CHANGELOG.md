@@ -4,7 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-19
+
+First public release.
+
 ### Added
+- Release: `firmware-release.yml` builds the station firmware for each published release with the maintainer's public firmware key (repository variable `PSS_FIRMWARE_PUBLIC_KEY`) and attaches an app image, a full image for the first flash over USB and `SHA256SUMS`. `release.yml` hands the extension to the Prusa Plugin Marketplace. The private key stays off GitHub; see `docs/releasing.md`.
 - Extension: firmware updates for the stations, extension side. The person who paired a station uploads a signed image on the page (`.pssfw`, made by `firmware/tools/sign_firmware.py`, ECDSA P-384 over version, size and SHA-256); the extension checks it against the new option `firmware_public_key`, keeps it in its data directory and offers it in the answer to `state`. The station fetches it in chunks of 256 KiB (`POST /device/v1/firmware/chunk`) and reports the result (`POST /device/v1/firmware/result`). Needs the data directory and the staged upload route, which the operator approves.
 - Firmware: updates from the extension. The start screen shows *Update x.y.z* for an offered version newer than the running one; after a tap the station fetches it in chunks, writes it to the free app slot, checks SHA-256 and the ECDSA P-384 signature with the public key built in (`tools/firmware_key.py`, from `PSS_FIRMWARE_KEY_FILE` or `~/firmware-signing.pub`; no key, no updates) and only then restarts into it. The new firmware is kept after its first answer from the server; otherwise the bootloader goes back to the previous one after 180 s or a crash. The outcome is reported to the extension. "Later" hides the offer until another version is offered.
 - Station: "Weigh an empty spool" under Settings, Scale. An empty spool on the scale is saved under a name; the extension keeps it and every station offers it with the presets of the option `empty_weights` (the same name replaces a preset). The page lists the saved weights under "Empty spool weights" and deletes them. At most 30. Routes `POST /device/v1/empty-weights`, `GET /empty-weights`, `DELETE /empty-weights/{id}`.
@@ -23,6 +28,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Screen simulator (`firmware/sim`, `make`): draws the station's screens on a PC with the firmware's UI code, LVGL settings and fonts and writes them as PNG files, in English and German. `tools/gen_fonts.py` also runs on its own for it.
 
 ### Security
+- Page build: Vite 8.3.4 → 8.3.8 (GHSA-p4f5-76q4-ffq7, remote code execution through a network-exposed Vite dev server; this project only runs `vite build`).
 - Stations are paired with the module: a station makes a random key and shows a 6-digit code; a person enters the code on the page ("Pair"). The module keeps only the key's SHA-256 and refuses requests that speak for a station without its key. Five wrong codes block pairing for ten minutes; only the person who paired a station can unpair it; an unpaired station makes a new key. Before, anyone who could operate the module could act as any station.
 - The station checks the certificate of an `https://` server: against a pinned SHA-256 fingerprint or a CA certificate entered in the setup. Without either it sends nothing and shows the fingerprint it saw, under Settings and in the setup form. Not checking is an option that has to be ticked ("Do not check the certificate"). Until 0.2.0 any certificate was accepted.
 
