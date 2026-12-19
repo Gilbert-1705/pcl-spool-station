@@ -162,7 +162,7 @@ func (f *fakeMaterials) Call(_ context.Context, p routesapi.CallParams) (routesa
 	case strings.HasPrefix(key, "GET /materials/"):
 		return ok(f.material)
 	case key == "GET /printers":
-		return ok(map[string]any{"printers": []materials.Printer{{ID: "mk1", Name: "Mark I", State: "idle"}}})
+		return ok(map[string]any{"printers": []materials.Printer{{ID: "mk1", Name: "Printer A", State: "idle"}}})
 	case key == "GET /printers/mk1/tools":
 		ids := make([]string, 0, len(f.tools))
 		for id := range f.tools {
@@ -171,7 +171,7 @@ func (f *fakeMaterials) Call(_ context.Context, p routesapi.CallParams) (routesa
 
 		sort.Strings(ids)
 
-		pt := materials.PrinterTools{Printer: materials.Printer{ID: "mk1", Name: "Mark I"}}
+		pt := materials.PrinterTools{Printer: materials.Printer{ID: "mk1", Name: "Printer A"}}
 		for _, id := range ids {
 			pt.Tools = append(pt.Tools, *f.tools[id])
 		}

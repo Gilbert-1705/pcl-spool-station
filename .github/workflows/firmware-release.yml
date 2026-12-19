@@ -1,0 +1,110 @@
+name: Firmware release
+
+# Builds the station firmware for a published GitHub release and attaches it
+# to the release: the app image (the one the maintainer signs for updates
+# through the page), a full image for the first flash over USB, and
+# SHA256SUMS.
+#
+# The firmware gets the maintainer's public firmware key from the repository
+# variable PSS_FIRMWARE_PUBLIC_KEY (base64 DER, ECDSA P-384). It is a public
+# key and not a secret; it is not in the repository so that a build from the
+# sources trusts its builder's key, not the maintainer's. The private key
+# never reaches GitHub: updates are signed on the maintainer's computer.
+#
+# Runs only for a release published in this repository; pull requests and
+# forks never reach it.
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+concurrency:
+  group: firmware-release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  firmware:
+    name: Build and attach the station firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # attach the images to this release
+    steps:
+      # actions/checkout v7.0.1
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # actions/setup-node v7.2.0 – the fonts are converted with lv_font_conv.
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Tag matches VERSION
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::release tag $TAG does not match VERSION $version"
+            exit 1
+          fi
+          echo "PSS_RELEASE=$version" >> "$GITHUB_ENV"
+
+      - name: Firmware key from the repository variable
+        env:
+          KEY: ${{ vars.PSS_FIRMWARE_PUBLIC_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::the repository variable PSS_FIRMWARE_PUBLIC_KEY is not set"
+            exit 1
+          fi
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/firmware-signing.pub"
+          echo "PSS_FIRMWARE_KEY_FILE=$RUNNER_TEMP/firmware-signing.pub" >> "$GITHUB_ENV"
+
+      - name: Install PlatformIO
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pio-venv"
+          "$RUNNER_TEMP/pio-venv/bin/python" -m pip install "platformio==6.1.19"
+          echo "$RUNNER_TEMP/pio-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Native tests
+        working-directory: firmware
+        run: pio test -e native
+
+      - name: Build the station firmware
+        working-directory: firmware
+        run: |
+          pio run -e station | tee "$RUNNER_TEMP/build.log"
+          # tools/firmware_key.py prints this only with a valid P-384 key.
+          grep -q "(updates on)" "$RUNNER_TEMP/build.log"
+
+      - name: Release images
+        working-directory: firmware
+        run: |
+          out="$RUNNER_TEMP/release"
+          build=.pio/build/station
+          app="$out/pcl-spool-station-$PSS_RELEASE-app.bin"
+          full="$out/pcl-spool-station-$PSS_RELEASE-full.bin"
+          mkdir -p "$out"
+          cp "$build/firmware.bin" "$app"
+          boot_app0="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          # Offsets of the ESP32-S3 bootloader and of partitions.csv
+          # (otadata at 0xe000, app0 at 0x10000).
+          "$RUNNER_TEMP/pio-venv/bin/python" "$HOME/.platformio/packages/tool-esptoolpy/esptool.py" \
+            --chip esp32s3 merge_bin -o "$full" \
+            --flash_mode keep --flash_freq keep --flash_size keep \
+            0x0 "$build/bootloader.bin" 0x8000 "$build/partitions.bin" \
+            0xe000 "$boot_app0" 0x10000 "$build/firmware.bin"
+          (cd "$out" && sha256sum ./*.bin > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" "$RUNNER_TEMP"/release/* --repo "$GITHUB_REPOSITORY"

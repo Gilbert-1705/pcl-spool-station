@@ -11,7 +11,7 @@ Es besteht aus zwei Teilen, beide in diesem Repository:
 
 Die Station weiß nichts über Materialien oder Datenbanken. Die Logik steckt in der Erweiterung, direkt neben Materials. Siehe [docs/architecture.md](docs/architecture.md) und die [Geräte-API](docs/device-api.md) (englisch).
 
-Stand: **frühe Entwicklung (0.2.3, nicht veröffentlicht)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**, geprüft gegen die Materials-API 0.3.1. Die Erweiterung ist gegen ein nachgebautes Materials und die OpenPrintTag-Beispiel-Tags getestet, die Logik der Firmware nativ; die Firmware baut für den ESP32-S3. Die Erweiterung lief auf Prusa Connect Local 0.1.0-beta.3 gegen eine simulierte Station. Die Firmware läuft auf der Station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) gegen Prusa Connect Local 0.1.0-beta.3: Koppeln, Wiegen, Kalibrieren, Gewichte speichern, ICODE-SLIX2-Tags lesen und schreiben und Slots zuweisen funktionieren.
+Stand: **Beta (0.2.3, erste öffentliche Version)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**, geprüft gegen die Materials-API 0.3.1. Die Erweiterung ist gegen ein nachgebautes Materials und die OpenPrintTag-Beispiel-Tags getestet, die Logik der Firmware nativ; die Firmware baut für den ESP32-S3. Die Erweiterung lief auf Prusa Connect Local 0.1.0-beta.3 gegen eine simulierte Station. Die Firmware läuft auf der Station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) gegen Prusa Connect Local 0.1.0-beta.3: Koppeln, Wiegen, Kalibrieren, Gewichte speichern, ICODE-SLIX2-Tags lesen und schreiben und Slots zuweisen funktionieren.
 
 ## Bildschirme
 
@@ -82,7 +82,7 @@ Firmware-Updates über die Seite brauchen bei der Installation zwei Freigaben: d
 
 ## Station einrichten
 
-1. Firmware bauen und flashen (braucht Python 3, Node 22 und PlatformIO 6.1): `cd firmware && pio run -e station -t upload`. Der Build holt die NFC-Bibliothek und wandelt die Schriften um.
+1. Firmware flashen, entweder ein Release-Image oder ein eigener Build (siehe „Firmware: Release-Image oder eigener Build“ unten).
 2. Beim ersten Start öffnet die Station das WLAN `PCL-Spool-xxxx`. Das Passwort steht auf dem Bildschirm der Station. Verbinden und `http://192.168.4.1` öffnen.
 3. WLAN, Adresse von Prusa Connect Local (zum Beispiel `https://connect.example` oder `http://192.0.2.10:8080`), API-Token und Sprache eintragen. Den Token in Prusa Connect unter Settings → API credentials mit Umfang **operate** anlegen, und zwar nur für diese Station.
 4. Bei einer `https://`-Adresse festlegen, wie die Station dem Server vertraut (Abschnitt „Nur bei https://“ im Formular):
@@ -95,6 +95,21 @@ Firmware-Updates über die Seite brauchen bei der Installation zwei Freigaben: d
 6. Die leere Waage tarieren und unter Einstellungen mit einem bekannten Gewicht kalibrieren.
 
 Sprache und Aussehen lassen sich an der Station (Einstellungen → Sprache und Aussehen) oder je Station auf der Seite ändern.
+
+### Firmware: Release-Image oder eigener Build
+
+**Release-Image.** Jedes [Release](../../releases) enthält die Firmware, gebaut von GitHub Actions aus dem getaggten Commit:
+
+- `pcl-spool-station-<version>-full.bin`: Bootloader, Partitionstabelle und Firmware in einer Datei, für das erste Flashen per USB:
+  `esptool.py --chip esp32s3 write_flash 0x0 pcl-spool-station-<version>-full.bin`
+- `pcl-spool-station-<version>-app.bin`: nur die Firmware, das Image, das der Maintainer für Updates über die Seite signiert.
+- `SHA256SUMS` für beide.
+
+In einem Release-Image steckt der öffentliche Firmware-Schlüssel des Maintainers. Es nimmt nur Updates an, die mit dessen Schlüssel signiert sind: den öffentlichen Schlüssel aus den Release-Notes in die Option `firmware_public_key` eintragen und die signierten `.pssfw` späterer Releases hochladen. Eigene Updates lassen sich dafür nicht signieren.
+
+**Eigener Build.** Wer eigene Updates signieren will, baut die Firmware mit eigenem Schlüssel (braucht Python 3, Node 22 und PlatformIO 6.1). Einmal ein Schlüsselpaar erzeugen (`python3 firmware/tools/sign_firmware.py keygen --private ~/firmware-signing.pem --public ~/firmware-signing.pub`), dann `cd firmware && pio run -e station -t upload`. Der Build holt die NFC-Bibliothek, wandelt die Schriften um und baut den öffentlichen Schlüssel aus `~/firmware-signing.pub` (oder `PSS_FIRMWARE_KEY_FILE`) ein. Ohne Schlüsseldatei läuft die Firmware normal und lehnt jedes Update ab.
+
+Der NFC-Treiber in jedem Firmware-Image ist Code von STMicroelectronics unter SLA0052: die Firmware nur mit dem ST25R3916-Leser verwenden, für den sie gebaut ist (siehe [NOTICE](NOTICE)).
 
 ## Netz und Sicherheit
 
@@ -118,7 +133,6 @@ Benötigt werden Go 1.26, Node 22, pnpm 11, Python 3 und PlatformIO 6.1.
 
 ## Grenzen und Pläne
 
-- Der Hardwaretest läuft noch (siehe Stand oben).
 - Ein hinterlegter Fingerabdruck muss neu eingetragen werden, wenn sich das Zertifikat des Servers ändert (zum Beispiel ein erneuertes Let's-Encrypt-Zertifikat); ein CA-Zertifikat vermeidet das.
 - Der API-Token liegt im NVS des ESP32 ohne Flash-Verschlüsselung. Wer die Station in der Hand hat, kann ihn auslesen; deshalb einen eigenen Token nur für die Station verwenden und ihn bei Verlust widerrufen. Auf Flash-Verschlüsselung wird bewusst verzichtet: Sie brennt eFuses unwiderruflich, ein Fehler kann das Board unbrauchbar machen, und die Station ließe sich nicht mehr per USB flashen.
 - Geplant: Hardwarezustand auf der Seite, Lagerort beim Wiegen setzen.

@@ -339,7 +339,7 @@ struct FakeBackend : Backend {
     return Result<SpoolView>::ok(spoolsById[id]);
   }
   Result<std::vector<PrinterRow>> printers() override {
-    return Result<std::vector<PrinterRow>>::ok({PrinterRow{"mk1", "Mark I", "idle", {{"slot-1", "Slot 1", "slot", 0, ""}}}});
+    return Result<std::vector<PrinterRow>>::ok({PrinterRow{"mk1", "Printer A", "idle", {{"slot-1", "Slot 1", "slot", 0, ""}}}});
   }
   Result<SpoolView> weigh(std::int64_t id, float gross, float empty) override {
     calls.push_back("weigh");
