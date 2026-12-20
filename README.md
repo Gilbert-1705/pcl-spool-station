@@ -11,7 +11,7 @@ It has two parts, both in this repository:
 
 The station knows nothing about materials or databases. The extension does the thinking, next to Materials. See [docs/architecture.md](docs/architecture.md) and the [device API](docs/device-api.md).
 
-Status: **beta (0.2.3, first public release)**. Built against Prusa Connect Local **v0.1.0-beta.3** and checked against the Materials API 0.3.1. The extension is tested against a simulated Materials extension and the OpenPrintTag sample tags; the firmware's logic is tested natively and the firmware builds for the ESP32-S3. The extension has run on Prusa Connect Local 0.1.0-beta.3 against a simulated station. The firmware runs on the station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) against Prusa Connect Local 0.1.0-beta.3: pairing, weighing, calibration, saving weights, reading and writing ICODE SLIX2 tags and assigning slots work.
+Status: **beta (0.2.5)**. Built against Prusa Connect Local **v0.1.0-beta.3** and checked against the Materials API 0.3.1. The extension is tested against a simulated Materials extension and the OpenPrintTag sample tags; the firmware's logic is tested natively and the firmware builds for the ESP32-S3. The extension has run on Prusa Connect Local 0.1.0-beta.3 against a simulated station. The firmware runs on the station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) against Prusa Connect Local 0.1.0-beta.3: pairing, weighing, calibration, saving weights, reading and writing ICODE SLIX2 tags and assigning slots work.
 
 ## Screens
 
@@ -53,7 +53,7 @@ Once the extension is published on the Prusa Plugin Marketplace, install it in P
 make core       # fetches the Prusa Connect Local source tree into extension/.core and builds its UI libraries
 make test-extension
 make release    # builds extension/release/spool-station/ and extension/release/spool-station-<version>.tar.gz
-prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.3 -from extension/release/spool-station -approve
+prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.5 -from extension/release/spool-station -approve
 ```
 
 Approve its call to `com.github.aux.prusa3d.materials`. The page appears under Extensions as **Spool station**.
