@@ -115,7 +115,7 @@ The NFC driver in every firmware image is STMicroelectronics code under SLA0052:
 
 - The station talks only to the Prusa Connect Local address you enter, with the API token as a bearer token. The extension makes no connections outside Prusa Connect; it calls Materials through the host, as the person the token belongs to.
 - Use `https://` for the server address where you can. By default the station checks the server's certificate against a pinned fingerprint or a CA (see the setup); not checking it is an option you have to choose. On `http://` the token travels in the clear on your network.
-- Each station is paired once with a code from its screen. It proves itself with a random key it made; the extension keeps only the key's SHA-256. Requests that speak for a station without its key are refused. Only the person who paired a station can unpair it.
+- Each station is paired once with a code from its screen. It proves itself with a random key it made; the extension keeps only the key's SHA-256. Requests that speak for a station without its key are refused. Only the person who paired a station can rename it, change its look or selection, unpair it or update its firmware; languages, skins and saved empty weights are shared by everyone who operates the module.
 - The setup network is WPA2-protected with a password that is new at every start and shown only on the station's screen.
 - Details for reviewers: [docs/security-notes.md](docs/security-notes.md). Reporting vulnerabilities: [SECURITY.md](SECURITY.md).
 

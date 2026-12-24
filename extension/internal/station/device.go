@@ -220,11 +220,16 @@ func (s *Service) state(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if math.IsNaN(in.GrossG) || math.IsInf(in.GrossG, 0) {
-		badRequest(w, "gross_g out of range")
+	if math.IsNaN(in.GrossG) || math.IsInf(in.GrossG, 0) || in.SpoolID < 0 {
+		badRequest(w, "gross_g must be a number, spool_id 0 or more")
 
 		return
 	}
+
+	// The live weight is only shown. An overloaded or unplugged load cell can
+	// read far out; the station must not go offline for it, so the weight is
+	// held to what a scale can show instead of refused.
+	in.GrossG = math.Max(minStateG, math.Min(maxGrossG, in.GrossG))
 
 	if !s.authStation(w, r, in.Station, in.Key) {
 		return
@@ -464,7 +469,7 @@ func (s *Service) weigh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if in.GrossG < 0 || in.GrossG > 20000 || math.IsNaN(in.GrossG) {
+	if !within(in.GrossG, 0, maxGrossG) {
 		badRequest(w, "gross_g out of range")
 
 		return
@@ -546,8 +551,14 @@ func (s *Service) createSpool(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if in.Material == "" || in.EmptyG <= 0 || in.GrossG <= in.EmptyG || in.GrossG > 20000 {
+	if in.Material == "" || in.EmptyG <= 0 || in.GrossG <= in.EmptyG || in.GrossG > maxGrossG {
 		badRequest(w, "material, empty_g and a gross_g above empty_g are required")
+
+		return
+	}
+
+	if in.EmptyG > maxEmptyG || !within(in.FullG, 0, maxGrossG) || in.Location < 0 || in.Location > maxLocation {
+		badRequest(w, "empty_g must be at most 2000, full_g 0 to 20000, location 0 to 2147483647")
 
 		return
 	}
@@ -746,4 +757,17 @@ func (s *Service) getSpool(w http.ResponseWriter, r *http.Request) {
 	}
 
 	answer(w, http.StatusOK, map[string]any{"spool": v})
+}
+
+// Limits of the weights and ids a station sends. A gross weight in the live
+// state may be a little below zero while the scale settles after a tare.
+const (
+	maxGrossG   = 20000
+	minStateG   = -2000
+	maxLocation = 1<<31 - 1
+)
+
+// within tells whether v is a number from lo to hi.
+func within(v, lo, hi float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= lo && v <= hi
 }

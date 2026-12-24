@@ -83,6 +83,8 @@ otherwise.
   "tag": { "uid": "E004010812345678" }, "screen": "weigh" }
 ```
 
+`gross_g` is held to −2000 … 20000 (an overloaded or unplugged load cell keeps
+the station online), `spool_id` must be 0 or more.
 `tag` is `null` when no tag is in the field. The answer may carry a choice
 made on the PCL page, which the station opens:
 
@@ -157,7 +159,7 @@ Printers with the tools a spool can go to:
 { "station": "st_…", "gross_g": 1012.4 }
 ```
 
-Books `remaining = clamp(gross − empty, 0, full − empty)` in Materials and
+`gross_g` is 0 to 20000. Books `remaining = clamp(gross − empty, 0, full − empty)` in Materials and
 answers the updated spool. Refused with `station/EMPTY_WEIGHT_UNKNOWN` when the
 spool has no empty weight; the station then asks for one and sends it as
 `"empty_g"` in the same request.
@@ -172,7 +174,8 @@ Creates one spool of a material from the scale.
 ```
 
 `full_g` is optional: without it the spool counts as full at the weight it has
-now.
+now. Limits: `empty_g` above 0 and at most 2000, `gross_g` above `empty_g` and
+at most 20000, `full_g` 0 to 20000, `location` 0 to 2147483647 (0: none).
 
 ### `POST /device/v1/spools/{id}/assign`
 
@@ -315,4 +318,5 @@ under `update`.
 | `station/PAIRING_LOCKED` | 429 | (page only) five wrong codes: blocked for ten minutes |
 | `station/NO_PAIRING` | 404 | (page only) the station is not asking to be paired, or not paired |
 | `station/ALREADY_PAIRED` | 409 | (page only) unpair first |
-| `station/NOT_YOUR_PAIRING` | 403 | (page only) only the person who paired it may unpair it |
+| `station/NOT_YOUR_PAIRING` | 403 | (page only) only the person who paired the station may rename it, change its look or selection, unpair it or update its firmware |
+| `station/NO_PERSON` | 403 | the request names no person; the host passes one for every signed-in person or token, so this is a request that did not come through it |
