@@ -30,6 +30,7 @@ const (
 	CodeNoPairing           = "station/NO_PAIRING"
 	CodeWrongPairingCode    = "station/WRONG_PAIRING_CODE"
 	CodeNotYourPairing      = "station/NOT_YOUR_PAIRING"
+	CodeNoPerson            = "station/NO_PERSON"
 	CodePairingLocked       = "station/PAIRING_LOCKED"
 	CodeStoreUnavailable    = "station/STORE_UNAVAILABLE"
 	CodeTooManyEmpty        = "station/TOO_MANY_EMPTY_WEIGHTS"
@@ -97,7 +98,7 @@ func fromMaterials(w http.ResponseWriter, err error) {
 
 	switch {
 	case errors.Is(err, materials.ErrNoPrincipal):
-		problem(w, http.StatusForbidden, CodeBadRequest, "No person behind the request", "", nil)
+		problem(w, http.StatusForbidden, CodeNoPerson, "No person behind the request", "", nil)
 	case errors.Is(err, materials.ErrUnavailable):
 		problem(w, http.StatusServiceUnavailable, CodeMaterialsUnavailble,
 			"The Materials extension is not installed or not running", err.Error(), nil)

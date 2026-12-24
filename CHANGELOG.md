@@ -4,6 +4,23 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+Next version: 0.2.5. 0.2.4 was only a test build of the firmware update and was never released; a station that ran it takes 0.2.5 through the page.
+
+### Fixed
+- Extension: clearing the selection of a station that does not exist answers 404 `station/UNKNOWN_STATION` instead of 204.
+- Page: a station paired by someone else says so and hides the controls that person alone may use.
+- Station: a server that cannot be reached reads "no connection to <address>:<port>" instead of "connection refused, TLS ERROR - Generic error". arduino-esp32 reports a TCP connection that does not come about, or a handshake that times out, as mbedTLS' generic error, which pointed to a certificate problem that was not there. Real TLS errors are still named, with mbedTLS' text.
+
+### Security
+- Extension: every request without a person is refused with 403 `station/NO_PERSON`, on every route. The host passes a person for every signed-in person and token.
+- Extension: only the person who paired a station may rename it, change its language or skin, or set and clear the spool chosen for it on the page, as only that person could already unpair it or update its firmware (403 `station/NOT_YOUR_PAIRING`). A station not paired may still be changed by anyone who operates the module. Languages, skins and saved empty weights stay shared by everyone who operates the module; `docs/security-notes.md` now lists who may do what on every route.
+- Extension: limits on the numbers a station sends: the live gross weight is held to −2000 … 20000 g (an overloaded load cell keeps the station online), `spool_id` must not be negative; for a new spool `empty_g` at most 2000, `full_g` 0 to 20000 and `location` 0 to 2147483647.
+- Extension: Go 1.26.12. With 1.26.11, govulncheck reported GO-2026-7052 (`net/http`) as reachable; 1.26.12 also fixes `mime` and `mime/multipart`.
+- Page build: `minimatch` 11 through a pnpm override (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4). It is only used when linting and never shipped.
+
+### Changed
+- CodeQL action 4.39.6.
+
 ## [0.2.3] - 2026-12-19
 
 First public release.

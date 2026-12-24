@@ -66,7 +66,7 @@
   "error.station/WRONG_PAIRING_CODE": "Das ist nicht der Code auf der Station. Nach fünf falschen Codes zeigt sie einen neuen.",
   "error.station/NO_PAIRING": "Die Station wartet nicht (mehr) auf eine Kopplung. Auf ihrem Bildschirm steht ein neuer Code.",
   "error.station/ALREADY_PAIRED": "Die Station ist schon gekoppelt.",
-  "error.station/NOT_YOUR_PAIRING": "Nur die Person, die die Station gekoppelt hat, kann sie entkoppeln.",
+  "error.station/NOT_YOUR_PAIRING": "Nur die Person, die diese Station gekoppelt hat, kann sie ändern, entkoppeln oder aktualisieren.",
   "error.station/PAIRING_LOCKED": "Zu viele falsche Codes. Das Koppeln dieser Station ist für zehn Minuten gesperrt; danach zeigt sie einen neuen Code.",
   "empty.title": "Leergewichte",
   "empty.intro": "Was die Stationen anbieten, wenn einer Spule das Leergewicht fehlt. Eine leere Spule an einer Station wiegen (Einstellungen, Waage, „Leere Spule wiegen“) fügt eines für alle Stationen hinzu.",
@@ -91,5 +91,7 @@
   "error.station/FIRMWARE_UNAVAILABLE": "Firmware-Uploads sind nicht eingerichtet: der Erweiterung ihr Datenverzeichnis und die Upload-Route freigeben (Einstellungen, Erweiterungen, Spool Station).",
   "error.station/FIRMWARE_KEY_MISSING": "Kein Firmware-Schlüssel eingestellt: Option firmware_public_key setzen.",
   "error.station/BAD_FIRMWARE": "Das Firmware-Image wurde abgelehnt: {detail}",
-  "error.station/NO_FIRMWARE_OFFER": "Dieser Station wird keine Firmware angeboten."
+  "error.station/NO_FIRMWARE_OFFER": "Dieser Station wird keine Firmware angeboten.",
+  "pair.by_other": "Von jemand anderem gekoppelt: Nur diese Person kann die Station umbenennen, ihr eine Spule schicken, ihr Aussehen ändern, sie entkoppeln oder aktualisieren.",
+  "error.station/NO_PERSON": "Die Anfrage kam ohne angemeldete Person."
 }

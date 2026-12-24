@@ -76,6 +76,10 @@ func (s *Service) pageRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.mayChange(w, r, id) {
+		return
+	}
+
 	var in renameIn
 	if !decode(w, r, &in) {
 		return
@@ -116,6 +120,10 @@ func (s *Service) pageSelect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.mayChange(w, r, id) {
+		return
+	}
+
 	var sel Selection
 	if !decode(w, r, &sel) {
 		return
@@ -140,9 +148,36 @@ func (s *Service) pageSelect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) pageUnselect(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+
+	if _, err := s.record(r.Context(), id); err != nil {
+		problem(w, http.StatusNotFound, CodeUnknownStation, "No such station", id, nil)
+
+		return
+	}
+
+	if !s.mayChange(w, r, id) {
+		return
+	}
+
 	s.mu.Lock()
-	delete(s.selection, r.PathValue("id"))
+	delete(s.selection, id)
 	s.mu.Unlock()
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// mayChange lets the person who paired a station change it (its name, look
+// and selection), as only that person may unpair it or update its firmware.
+// A station not paired, or paired before pairings named a person, may be
+// changed by anyone who operates the module, as it may be paired by anyone.
+func (s *Service) mayChange(w http.ResponseWriter, r *http.Request, id string) bool {
+	p, ok := s.pairing(r.Context(), id)
+	if !ok || p.PairedBy == "" || p.PairedBy == routesapi.PrincipalOf(r) {
+		return true
+	}
+
+	problem(w, http.StatusForbidden, CodeNotYourPairing, "Only the person who paired the station can change it", "", nil)
+
+	return false
 }

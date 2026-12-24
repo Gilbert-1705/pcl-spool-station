@@ -653,6 +653,26 @@ void test_ca_pem() {
   TEST_ASSERT_FALSE(validCaPem("-----BEGIN CERTIFICATE-----" + std::string(kMaxCaPem, 'A') + "-----END CERTIFICATE-----"));
 }
 
+// S-19: a server that cannot be reached reads "no connection", not a TLS
+// error; arduino-esp32 reports that as -1 ("Generic error").
+void test_failure_detail() {
+  const std::string at = "192.0.2.10:8443";
+  // https, nothing listening: HTTPClient -1, ssl_client -1
+  TEST_ASSERT_EQUAL_STRING("no connection to 192.0.2.10:8443",
+                           failureDetail(at, -1, "connection refused", -1, "ERROR - Generic error").c_str());
+  // pinned path: connect() failed before any HTTP
+  TEST_ASSERT_EQUAL_STRING("no connection to 192.0.2.10:8443", failureDetail(at, 0, "", -1, "ERROR - Generic error").c_str());
+  TEST_ASSERT_EQUAL_STRING("no connection to 192.0.2.10:8443", failureDetail(at, 0, "", 0, "").c_str());
+  // http, nothing listening
+  TEST_ASSERT_EQUAL_STRING("no connection to 192.0.2.10:8443", failureDetail(at, -1, "connection refused", 0, "").c_str());
+  // a real TLS error is named
+  TEST_ASSERT_EQUAL_STRING("192.0.2.10:8443, TLS X509 - Certificate verification failed",
+                           failureDetail(at, -1, "connection refused", -0x2700,
+                                         "X509 - Certificate verification failed").c_str());
+  // connected, then no answer in time
+  TEST_ASSERT_EQUAL_STRING("192.0.2.10:8443, read Timeout", failureDetail(at, -11, "read Timeout", 0, "").c_str());
+}
+
 void test_split_url() {
   Endpoint e;
   TEST_ASSERT_TRUE(splitUrl("https://connect.example/api/v1/x", e));
@@ -1182,6 +1202,7 @@ int main(int, char**) {
   RUN_TEST(test_fingerprint_forms);
   RUN_TEST(test_ca_pem);
   RUN_TEST(test_split_url);
+  RUN_TEST(test_failure_detail);
   RUN_TEST(test_untrusted_server_says_why_once);
   RUN_TEST(test_unreachable_server_says_where);
   RUN_TEST(test_key_and_code);

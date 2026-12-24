@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/gilbert-1705/pcl-spool-station/internal/materials"
+	"github.com/prusa3d/prusa-connect/sdk/routesapi"
 )
 
 // Store is the key/value store the host keeps for the module. Keys are
@@ -269,7 +270,22 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc(FirmwareUploadMethod+" "+FirmwareUploadPath, s.pageUploadFirmware)
 	mux.HandleFunc("DELETE /stations/{id}/firmware", s.pageWithdrawFirmware)
 
-	return guard(mux)
+	return guard(needPerson(mux))
+}
+
+// needPerson refuses a request that does not name the person the host
+// authorized. Prusa Connect Local always passes one for a signed-in person or
+// a token; a request without one did not come through the host's checks.
+func needPerson(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if routesapi.PrincipalOf(r) == "" {
+			problem(w, http.StatusForbidden, CodeNoPerson, "No person behind the request", "", nil)
+
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
 }
 
 // guard adds the headers every answer carries: no content sniffing, no

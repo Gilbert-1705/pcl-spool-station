@@ -11,7 +11,7 @@ It has two parts, both in this repository:
 
 The station knows nothing about materials or databases. The extension does the thinking, next to Materials. See [docs/architecture.md](docs/architecture.md) and the [device API](docs/device-api.md).
 
-Status: **beta (0.2.3, first public release)**. Built against Prusa Connect Local **v0.1.0-beta.3** and checked against the Materials API 0.3.1. The extension is tested against a simulated Materials extension and the OpenPrintTag sample tags; the firmware's logic is tested natively and the firmware builds for the ESP32-S3. The extension has run on Prusa Connect Local 0.1.0-beta.3 against a simulated station. The firmware runs on the station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) against Prusa Connect Local 0.1.0-beta.3: pairing, weighing, calibration, saving weights, reading and writing ICODE SLIX2 tags and assigning slots work.
+Status: **beta (0.2.5)**. Built against Prusa Connect Local **v0.1.0-beta.3** and checked against the Materials API 0.3.1. The extension is tested against a simulated Materials extension and the OpenPrintTag sample tags; the firmware's logic is tested natively and the firmware builds for the ESP32-S3. The extension has run on Prusa Connect Local 0.1.0-beta.3 against a simulated station. The firmware runs on the station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) against Prusa Connect Local 0.1.0-beta.3: pairing, weighing, calibration, saving weights, reading and writing ICODE SLIX2 tags and assigning slots work.
 
 ## Screens
 
@@ -53,7 +53,7 @@ Once the extension is published on the Prusa Plugin Marketplace, install it in P
 make core       # fetches the Prusa Connect Local source tree into extension/.core and builds its UI libraries
 make test-extension
 make release    # builds extension/release/spool-station/ and extension/release/spool-station-<version>.tar.gz
-prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.3 -from extension/release/spool-station -approve
+prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.5 -from extension/release/spool-station -approve
 ```
 
 Approve its call to `com.github.aux.prusa3d.materials`. The page appears under Extensions as **Spool station**.
@@ -115,7 +115,7 @@ The NFC driver in every firmware image is STMicroelectronics code under SLA0052:
 
 - The station talks only to the Prusa Connect Local address you enter, with the API token as a bearer token. The extension makes no connections outside Prusa Connect; it calls Materials through the host, as the person the token belongs to.
 - Use `https://` for the server address where you can. By default the station checks the server's certificate against a pinned fingerprint or a CA (see the setup); not checking it is an option you have to choose. On `http://` the token travels in the clear on your network.
-- Each station is paired once with a code from its screen. It proves itself with a random key it made; the extension keeps only the key's SHA-256. Requests that speak for a station without its key are refused. Only the person who paired a station can unpair it.
+- Each station is paired once with a code from its screen. It proves itself with a random key it made; the extension keeps only the key's SHA-256. Requests that speak for a station without its key are refused. Only the person who paired a station can rename it, change its look or selection, unpair it or update its firmware; languages, skins and saved empty weights are shared by everyone who operates the module.
 - The setup network is WPA2-protected with a password that is new at every start and shown only on the station's screen.
 - Details for reviewers: [docs/security-notes.md](docs/security-notes.md). Reporting vulnerabilities: [SECURITY.md](SECURITY.md).
 

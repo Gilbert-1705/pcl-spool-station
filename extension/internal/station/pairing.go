@@ -36,9 +36,12 @@ type Pairing struct {
 // PairingView is a station's pairing as the page sees it. It never holds the
 // key or its hash.
 type PairingView struct {
-	State          string     `json:"state"` // "paired", "pending" or "none"
-	PairedAt       *time.Time `json:"paired_at,omitempty"`
-	PairedByYou    bool       `json:"paired_by_you,omitempty"`
+	State       string     `json:"state"` // "paired", "pending" or "none"
+	PairedAt    *time.Time `json:"paired_at,omitempty"`
+	PairedByYou bool       `json:"paired_by_you,omitempty"`
+	// ByOther is set when someone else paired the station: only that person
+	// may rename it, change its look or selection, unpair it or update it.
+	ByOther        bool       `json:"by_other,omitempty"`
 	PendingExpires *time.Time `json:"pending_expires,omitempty"`
 }
 
@@ -163,7 +166,11 @@ func (s *Service) pairingView(ctx context.Context, id, principal string) Pairing
 	if p, ok := s.pairing(ctx, id); ok {
 		at := p.PairedAt
 
-		return PairingView{State: "paired", PairedAt: &at, PairedByYou: p.PairedBy != "" && p.PairedBy == principal}
+		return PairingView{
+			State: "paired", PairedAt: &at,
+			PairedByYou: p.PairedBy != "" && p.PairedBy == principal,
+			ByOther:     p.PairedBy != "" && p.PairedBy != principal,
+		}
 	}
 
 	s.mu.Lock()

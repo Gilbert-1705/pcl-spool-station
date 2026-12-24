@@ -221,7 +221,7 @@ func TestFirmwareUploadsAreChecked(t *testing.T) {
 		want string
 	}{
 		{"not the pairer", "user:else", good, 403, CodeNotYourPairing},
-		{"nobody", "", good, 403, CodeNotYourPairing},
+		{"nobody", "", good, 403, CodeNoPerson},
 		{"another key", "user:test", signedImage(t, other, "0.2.2", fakeImage(4096)), 400, CodeBadFirmware},
 		{"changed image", "user:test", tampered, 400, CodeBadFirmware},
 		{"not an app image", "user:test", notESP, 400, CodeBadFirmware},
