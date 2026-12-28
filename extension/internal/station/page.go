@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gilbert-1705/pcl-spool-station/internal/materials"
 	"github.com/prusa3d/prusa-connect/sdk/routesapi"
 )
 
@@ -67,6 +68,10 @@ type renameIn struct {
 }
 
 func (s *Service) pageRename(w http.ResponseWriter, r *http.Request) {
+	if !hasPerson(w, r) {
+		return
+	}
+
 	id := r.PathValue("id")
 
 	rec, err := s.record(r.Context(), id)
@@ -112,6 +117,10 @@ func (s *Service) pageRename(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) pageSelect(w http.ResponseWriter, r *http.Request) {
+	if !hasPerson(w, r) {
+		return
+	}
+
 	id := r.PathValue("id")
 
 	if _, err := s.record(r.Context(), id); err != nil {
@@ -129,11 +138,30 @@ func (s *Service) pageSelect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The station opens what is chosen here and, with "Save weight by itself"
+	// on, books weights to it. So the choice must be a spool or material the
+	// person choosing may see in Materials, looked up as that person.
+	principal := routesapi.PrincipalOf(r)
+
 	switch {
 	case sel.Kind == "spool" && sel.SpoolID > 0:
 		sel.Material = ""
-	case sel.Kind == "material" && sel.Material != "":
+
+		if _, err := s.materials.FindSpool(r.Context(), principal, func(sp materials.Spool) bool {
+			return sp.ID == sel.SpoolID
+		}); err != nil {
+			fromMaterials(w, err)
+
+			return
+		}
+	case sel.Kind == "material" && sel.Material != "" && len(sel.Material) <= 64:
 		sel.SpoolID = 0
+
+		if _, err := s.materials.Material(r.Context(), principal, sel.Material); err != nil {
+			fromMaterials(w, err)
+
+			return
+		}
 	default:
 		badRequest(w, `kind "spool" with spool_id, or kind "material" with material`)
 
@@ -148,6 +176,10 @@ func (s *Service) pageSelect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) pageUnselect(w http.ResponseWriter, r *http.Request) {
+	if !hasPerson(w, r) {
+		return
+	}
+
 	id := r.PathValue("id")
 
 	if _, err := s.record(r.Context(), id); err != nil {

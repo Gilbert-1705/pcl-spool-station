@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/prusa3d/prusa-connect/sdk/routesapi"
@@ -284,4 +285,45 @@ func (s *Service) pageUnpair(w http.ResponseWriter, r *http.Request) {
 	}
 
 	answer(w, http.StatusOK, s.pairingView(r.Context(), id, routesapi.PrincipalOf(r)))
+}
+
+// At most this many stations may wait to be paired. A waiting station not
+// heard from for a day is forgotten when room is needed: one that is still
+// on asks again within seconds.
+const (
+	maxUnpaired   = 16
+	unpairedStale = 24 * time.Hour
+)
+
+// roomForUnpaired tells whether a station that is not paired may be noted
+// and offered pairing. A station the module already lists always may; a new
+// one only while fewer than maxUnpaired stations wait.
+func (s *Service) roomForUnpaired(ctx context.Context, id string) bool {
+	if _, err := s.record(ctx, id); err == nil {
+		return true
+	}
+
+	keys, err := s.store.List(ctx, "station/")
+	if err != nil {
+		return false
+	}
+
+	now, waiting := s.now(), 0
+
+	for _, key := range keys {
+		other := strings.TrimPrefix(key, "station/")
+		if _, paired := s.pairing(ctx, other); paired {
+			continue
+		}
+
+		if rec, err := s.record(ctx, other); err == nil && now.Sub(rec.LastSeen) > unpairedStale {
+			_ = s.store.Delete(ctx, key)
+
+			continue
+		}
+
+		waiting++
+	}
+
+	return waiting < maxUnpaired
 }

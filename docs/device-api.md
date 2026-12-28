@@ -25,7 +25,10 @@ key's SHA-256 (`pair/<station>`).
 
 1. A station that is not paired sends `hello` with its `key` and a 6-digit
    `pair_code` it shows on its screen. The answer is `403
-   station/PAIRING_REQUIRED`; the request is kept for ten minutes.
+   station/PAIRING_REQUIRED`; the request is kept for ten minutes. At most
+   16 stations may wait to be paired: a station the module does not list yet
+   gets `429 station/TOO_MANY_STATIONS` while 16 wait. A waiting station not
+   heard from for a day is forgotten when room is needed.
 2. A person enters the code on the page (`POST /stations/{id}/pair`
    `{"code":"482913"}`). The key's hash is stored, with the person and time.
 3. From then on every request that names the station must carry that key,
@@ -84,7 +87,8 @@ otherwise.
 ```
 
 `gross_g` is held to −2000 … 20000 (an overloaded or unplugged load cell keeps
-the station online), `spool_id` must be 0 or more.
+the station online); beyond ±1000000 it is refused, as no load cell reads
+that. `spool_id` must be 0 or more.
 `tag` is `null` when no tag is in the field. The answer may carry a choice
 made on the PCL page, which the station opens:
 
@@ -319,4 +323,5 @@ under `update`.
 | `station/NO_PAIRING` | 404 | (page only) the station is not asking to be paired, or not paired |
 | `station/ALREADY_PAIRED` | 409 | (page only) unpair first |
 | `station/NOT_YOUR_PAIRING` | 403 | (page only) only the person who paired the station may rename it, change its look or selection, unpair it or update its firmware |
+| `station/TOO_MANY_STATIONS` | 429 | 16 stations wait to be paired: pair one on the page first |
 | `station/NO_PERSON` | 403 | the request names no person; the host passes one for every signed-in person or token, so this is a request that did not come through it |

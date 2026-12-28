@@ -31,6 +31,7 @@ const (
 	CodeWrongPairingCode    = "station/WRONG_PAIRING_CODE"
 	CodeNotYourPairing      = "station/NOT_YOUR_PAIRING"
 	CodeNoPerson            = "station/NO_PERSON"
+	CodeTooManyStations     = "station/TOO_MANY_STATIONS"
 	CodePairingLocked       = "station/PAIRING_LOCKED"
 	CodeStoreUnavailable    = "station/STORE_UNAVAILABLE"
 	CodeTooManyEmpty        = "station/TOO_MANY_EMPTY_WEIGHTS"

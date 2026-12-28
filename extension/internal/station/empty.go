@@ -213,6 +213,10 @@ func (s *Service) pageEmpty(w http.ResponseWriter, r *http.Request) {
 
 // pageDeleteEmpty deletes one saved weight.
 func (s *Service) pageDeleteEmpty(w http.ResponseWriter, r *http.Request) {
+	if !hasPerson(w, r) {
+		return
+	}
+
 	id := r.PathValue("id")
 
 	saved, err := s.savedEmpty(r.Context())

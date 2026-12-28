@@ -120,6 +120,13 @@ func (s *Service) hello(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		if !s.roomForUnpaired(r.Context(), in.Station) {
+			problem(w, http.StatusTooManyRequests, CodeTooManyStations, "Too many stations wait to be paired",
+				"Pair a waiting station on the page first.", nil)
+
+			return
+		}
+
 		fresh := s.offerPairing(in.Station, in.Key, in.PairCode)
 		s.noteStation(r.Context(), in.Station, in.Firmware)
 		problem(w, http.StatusForbidden, CodePairingRequired, "The station is not paired",
@@ -220,8 +227,8 @@ func (s *Service) state(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if math.IsNaN(in.GrossG) || math.IsInf(in.GrossG, 0) || in.SpoolID < 0 {
-		badRequest(w, "gross_g must be a number, spool_id 0 or more")
+	if !within(in.GrossG, -maxReadingG, maxReadingG) || in.SpoolID < 0 {
+		badRequest(w, "gross_g must be -1000000 to 1000000, spool_id 0 or more")
 
 		return
 	}
@@ -765,6 +772,9 @@ const (
 	maxGrossG   = 20000
 	minStateG   = -2000
 	maxLocation = 1<<31 - 1
+	// No load cell on a station reads a tonne: beyond that a number is not
+	// a reading at all and is refused.
+	maxReadingG = 1_000_000
 )
 
 // within tells whether v is a number from lo to hi.

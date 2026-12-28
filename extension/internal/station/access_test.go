@@ -1,10 +1,12 @@
 package station
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Requests that did not come through the host carry no person and are
@@ -13,11 +15,17 @@ func TestARequestWithoutAPersonIsRefused(t *testing.T) {
 	r := newRig(t)
 
 	for _, c := range []struct{ method, path, body string }{
-		{"GET", "/stations", ""},
+		// The eight page routes named in the marketplace review.
 		{"PATCH", "/stations/" + st, `{"name":"x"}`},
+		{"POST", "/stations/" + st + "/select", `{"kind":"spool","spool_id":7}`},
 		{"DELETE", "/stations/" + st + "/select", ""},
+		{"PUT", "/languages/fr", `{}`},
+		{"DELETE", "/languages/fr", ""},
 		{"PUT", "/skins/ocean", `{"format":"pss-skin/1","id":"ocean","name":"Ocean","colors":{"accent":"#1e88e5"}}`},
+		{"DELETE", "/skins/ocean", ""},
 		{"DELETE", "/empty-weights/ew_00", ""},
+		// And every other route.
+		{"GET", "/stations", ""},
 		{"POST", "/device/v1/state", `{"station":"` + st + `","key":"` + testKey + `","gross_g":1}`},
 	} {
 		req := httptest.NewRequest(c.method, c.path, strings.NewReader(c.body))
@@ -118,8 +126,14 @@ func TestStationNumbersHaveLimits(t *testing.T) {
 	r := newRig(t)
 	r.do("POST", "/device/v1/hello", map[string]any{"station": st})
 
-	if code, out := r.do("POST", "/device/v1/state", map[string]any{"station": st, "gross_g": 1, "spool_id": -1}); code != 400 {
-		t.Errorf("negative spool_id: %d %v", code, out)
+	for _, body := range []map[string]any{
+		{"station": st, "gross_g": 1, "spool_id": -1},
+		{"station": st, "gross_g": 1 << 31},
+		{"station": st, "gross_g": -(1 << 62)},
+	} {
+		if code, out := r.do("POST", "/device/v1/state", body); code != 400 {
+			t.Errorf("state %v: %d %v", body, code, out)
+		}
 	}
 
 	// An overloaded or unplugged load cell keeps the station online; the live
@@ -157,5 +171,112 @@ func TestStationNumbersHaveLimits(t *testing.T) {
 
 	if code, out := r.do("POST", "/device/v1/spools/1/weigh", map[string]any{"station": st, "gross_g": 20001}); code != 400 {
 		t.Errorf("weigh: %d %v", code, out)
+	}
+}
+
+// The page may only choose a spool or material the person may see in
+// Materials: the station opens it and may book weights to it.
+func TestTheSelectionIsLookedUpInMaterials(t *testing.T) {
+	r := newRig(t)
+	r.do("POST", "/device/v1/hello", map[string]any{"station": st})
+
+	for _, c := range []struct {
+		body string
+		code int
+		want string
+	}{
+		{`{"kind":"spool","spool_id":999}`, 404, CodeUnknownSpool},
+		{`{"kind":"material","material":"ffffffff-0000-4000-8000-000000000000"}`, 404, CodeUnknownSpool},
+		{`{"kind":"material","material":"` + strings.Repeat("a", 65) + `"}`, 400, CodeBadRequest},
+		{`{"kind":"spool","spool_id":7}`, 202, ""},
+		{`{"kind":"material","material":"1aaca54a-431f-5601-adf5-85dd018f487f"}`, 202, ""},
+	} {
+		code, out := r.raw("POST", "/stations/"+st+"/select", c.body)
+		if code != c.code || !strings.Contains(out, c.want) {
+			t.Errorf("%s: %d %s", c.body, code, out)
+		}
+	}
+}
+
+// Stations that ask to be paired are noted so the page lists them; only so
+// many may wait, and one not heard from for a day makes room.
+func TestOnlySoManyStationsWaitToBePaired(t *testing.T) {
+	r := newRig(t)
+	key := strings.Repeat("b2", 32)
+	hello := func(id string) (int, map[string]any) {
+		return r.do("POST", "/device/v1/hello", map[string]any{"station": id, "key": key, "pair_code": "123456"})
+	}
+
+	waiting := func() int {
+		n := 0
+
+		for k := range r.store.m {
+			if strings.HasPrefix(k, "station/") {
+				if _, paired := r.store.m["pair/"+strings.TrimPrefix(k, "station/")]; !paired {
+					n++
+				}
+			}
+		}
+
+		return n
+	}
+
+	for i := range maxUnpaired {
+		if code, out := hello(fmt.Sprintf("st_%012x", 0xa00+i)); code != 403 || out["code"] != CodePairingRequired {
+			t.Fatalf("station %d: %d %v", i, code, out)
+		}
+	}
+
+	if code, out := hello("st_000000000fff"); code != 429 || out["code"] != CodeTooManyStations {
+		t.Errorf("one more: %d %v", code, out)
+	}
+
+	if n := waiting(); n != maxUnpaired {
+		t.Errorf("%d stations noted, want %d", n, maxUnpaired)
+	}
+
+	// A waiting station already listed still gets its code shown.
+	if code, out := hello(fmt.Sprintf("st_%012x", 0xa00)); code != 403 || out["code"] != CodePairingRequired {
+		t.Errorf("listed station: %d %v", code, out)
+	}
+
+	// Paired stations do not count.
+	if code, _ := r.do("POST", "/device/v1/hello", map[string]any{"station": st}); code != 200 {
+		t.Errorf("paired station: %d", code)
+	}
+
+	// A day later the others are forgotten when room is needed.
+	r.now = r.now.Add(unpairedStale + time.Minute)
+
+	if code, out := hello("st_000000000fff"); code != 403 || out["code"] != CodePairingRequired {
+		t.Errorf("after a day: %d %v", code, out)
+	}
+
+	if n := waiting(); n != 1 {
+		t.Errorf("%d stations wait after a day, want 1", n)
+	}
+}
+
+// The eight page routes check the person themselves too, not only through
+// the handler around them.
+func TestTheChangingPageRoutesCheckThePersonThemselves(t *testing.T) {
+	r := newRig(t)
+
+	for name, h := range map[string]http.HandlerFunc{
+		"rename":         r.svc.pageRename,
+		"select":         r.svc.pageSelect,
+		"unselect":       r.svc.pageUnselect,
+		"put language":   r.svc.pagePutLanguage,
+		"put skin":       r.svc.pagePutSkin,
+		"delete":         r.svc.pageDelete("lang"),
+		"delete skin":    r.svc.pageDelete("skin"),
+		"delete empties": r.svc.pageDeleteEmpty,
+	} {
+		rec := httptest.NewRecorder()
+		h(rec, httptest.NewRequest("POST", "/", strings.NewReader("{}")))
+
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), CodeNoPerson) {
+			t.Errorf("%s: %d %s", name, rec.Code, rec.Body.String())
+		}
 	}
 }
