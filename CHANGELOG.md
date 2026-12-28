@@ -4,7 +4,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-Next version: 0.2.5. 0.2.4 was only a test build of the firmware update and was never released; a station that ran it takes 0.2.5 through the page.
+## [0.2.5] - 2026-12-28
+
+Answers the marketplace review of 0.2.3, which was not published. 0.2.4 was only a test build of the firmware update and was never released; a station that ran it takes 0.2.5 through the page.
 
 ### Fixed
 - Extension: clearing the selection of a station that does not exist answers 404 `station/UNKNOWN_STATION` instead of 204.
