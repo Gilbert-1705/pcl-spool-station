@@ -50,4 +50,17 @@ struct Endpoint {
 // Bracketed IPv6 hosts are refused.
 bool splitUrl(const std::string& url, Endpoint& out);
 
+// failureDetail says where a request got no answer, for the screen and the
+// log. ipPort is the server's address and port. httpError is HTTPClient's
+// negative code (0 when there was none) with its text; tlsError is
+// WiFiClientSecure::lastError (0 when there was none) with mbedTLS' text.
+//
+// arduino-esp32 reports a TCP connection that does not come about, or a
+// handshake that times out, as -1, which mbedTLS names "Generic error"; that
+// is no TLS problem, so it reads "no connection to <ipPort>", as does
+// HTTPClient's "connection refused" (-1) without a TLS error. A real TLS
+// error (below -1) is named as such.
+std::string failureDetail(const std::string& ipPort, int httpError, const std::string& httpText, int tlsError,
+                          const std::string& tlsText);
+
 }  // namespace pss

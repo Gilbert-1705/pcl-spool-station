@@ -331,6 +331,10 @@ func findRecord(mem []byte, message Region) (Region, int, error) {
 		idLen := 0
 
 		if flags&0x08 != 0 {
+			if pos >= message.End {
+				return Region{}, records, fmt.Errorf("%w: truncated NDEF record", ErrMalformed)
+			}
+
 			idLen = int(mem[pos])
 			pos++
 		}
@@ -417,7 +421,7 @@ func parsePayload(mem []byte, out Parsed) (Parsed, error) {
 		}
 
 		if v, ok := meta.Get(3); ok {
-			if i, ok := v.Int(); ok && auxOff+int(i) <= len(payload) {
+			if i, ok := v.Int(); ok && i >= 0 && i <= int64(len(payload)-auxOff) {
 				auxEnd = auxOff + int(i)
 			}
 		}

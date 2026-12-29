@@ -107,4 +107,12 @@ bool splitUrl(const std::string& url, Endpoint& out) {
   return true;
 }
 
+std::string failureDetail(const std::string& ipPort, int httpError, const std::string& httpText, int tlsError,
+                          const std::string& tlsText) {
+  constexpr int kNoTcp = -1;  // ssl_client: socket, connect or handshake timeout; HTTPClient: connection refused
+  if (tlsError < kNoTcp) return ipPort + ", TLS " + tlsText;
+  if (tlsError == kNoTcp || httpError == kNoTcp || (httpError == 0 && tlsError == 0)) return "no connection to " + ipPort;
+  return ipPort + ", " + httpText;
+}
+
 }  // namespace pss

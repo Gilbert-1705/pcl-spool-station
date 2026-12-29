@@ -66,7 +66,7 @@
   "error.station/WRONG_PAIRING_CODE": "That is not the code on the station. After five wrong codes the station shows a new one.",
   "error.station/NO_PAIRING": "The station is not waiting to be paired (any more). Look at its screen for a new code.",
   "error.station/ALREADY_PAIRED": "The station is paired already.",
-  "error.station/NOT_YOUR_PAIRING": "Only the person who paired this station can unpair it.",
+  "error.station/NOT_YOUR_PAIRING": "Only the person who paired this station can change, unpair or update it.",
   "error.station/PAIRING_LOCKED": "Too many wrong codes. Pairing this station is blocked for ten minutes; it will then show a new code.",
   "empty.title": "Empty spool weights",
   "empty.intro": "What the stations offer when a spool has no empty weight. Weigh an empty spool on a station (Settings, Scale, \"Weigh an empty spool\") to add one for every station.",
@@ -91,5 +91,7 @@
   "error.station/FIRMWARE_UNAVAILABLE": "Firmware uploads are not set up: grant the extension its data directory and the upload route (Settings, Extensions, Spool Station).",
   "error.station/FIRMWARE_KEY_MISSING": "No firmware key is configured: set the option firmware_public_key.",
   "error.station/BAD_FIRMWARE": "The firmware image was refused: {detail}",
-  "error.station/NO_FIRMWARE_OFFER": "No firmware is offered to this station."
+  "error.station/NO_FIRMWARE_OFFER": "No firmware is offered to this station.",
+  "pair.by_other": "Paired by someone else: only that person can rename this station, send it a spool, change its look, unpair it or update it.",
+  "error.station/NO_PERSON": "The request came without a signed-in person."
 }

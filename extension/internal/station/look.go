@@ -333,6 +333,10 @@ func (s *Service) pageGetSkin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) pagePutLanguage(w http.ResponseWriter, r *http.Request) {
+	if !hasPerson(w, r) {
+		return
+	}
+
 	raw, ok := readFile(w, r)
 	if !ok {
 		return
@@ -366,6 +370,10 @@ func (s *Service) pagePutLanguage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) pagePutSkin(w http.ResponseWriter, r *http.Request) {
+	if !hasPerson(w, r) {
+		return
+	}
+
 	raw, ok := readFile(w, r)
 	if !ok {
 		return
@@ -398,6 +406,10 @@ func (s *Service) pagePutSkin(w http.ResponseWriter, r *http.Request) {
 // the built-in one again; stations that used another fall back.
 func (s *Service) pageDelete(kind string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if !hasPerson(w, r) {
+			return
+		}
+
 		id := r.PathValue("id")
 		if kind == "lang" {
 			id = r.PathValue("code")

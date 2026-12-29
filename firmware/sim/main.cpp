@@ -394,7 +394,7 @@ const std::vector<Scene>& scenes() {
       {"home-offline",
        [](View& v, Status&) {
          v.online = false;
-         v.message = Message{T::err_network, "192.0.2.10:443, no connection", true};
+         v.message = Message{T::err_network, "no connection to 192.0.2.10:443", true};
        }},
       {"spool-slot-refused",
        [spoolScene](View& v, Status& s) {

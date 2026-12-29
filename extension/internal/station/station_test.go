@@ -159,6 +159,10 @@ func (f *fakeMaterials) Call(_ context.Context, p routesapi.CallParams) (routesa
 		return routesapi.Response{Status: 201, Body: []byte(fmt.Sprintf(`{"added":1,"ids":[%d]}`, f.nextID))}, nil
 	case key == "GET /materials":
 		return ok(materials.MaterialPage{Rows: []materials.Row{f.material.Row}, Total: 1})
+	case strings.HasPrefix(key, "GET /materials/ffffffff"):
+		body, _ := json.Marshal(map[string]any{"status": 404, "code": "materials/NOT_FOUND", "title": "no such material"})
+
+		return routesapi.Response{Status: 404, Body: body}, nil
 	case strings.HasPrefix(key, "GET /materials/"):
 		return ok(f.material)
 	case key == "GET /printers":

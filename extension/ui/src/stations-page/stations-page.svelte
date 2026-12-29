@@ -243,6 +243,9 @@
       </CardHeader>
       <CardContent>
         <div class="flex flex-col gap-3">
+          {#if station.pairing.by_other}
+            <p class="text-sm text-muted-foreground">{t('pair.by_other')}</p>
+          {/if}
           {#if station.pairing.state === 'pending'}
             <form
               class="flex flex-wrap items-center gap-2 text-sm"
@@ -284,36 +287,40 @@
           {#if station.selection}
             <p class="flex flex-wrap items-center gap-2 text-sm">
               {t('station.waiting', { spool: station.selection.spool_id ?? '' })}
-              <Button variant="ghost" size="sm" onclick={() => void withdraw(station.id).then(() => load())}>
-                {t('station.withdraw')}
-              </Button>
+              {#if !station.pairing.by_other}
+                <Button variant="ghost" size="sm" onclick={() => void withdraw(station.id).then(() => load())}>
+                  {t('station.withdraw')}
+                </Button>
+              {/if}
             </p>
           {/if}
 
-          <div class="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              onclick={() => {
-                choosingFor = choosingFor === station.id ? '' : station.id;
-                materials = [];
-                material = undefined;
-                spools = [];
-              }}
-            >
-              {t('station.choose')}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onclick={() => {
-                renaming = station.id;
-                newName = station.name;
-              }}>{t('station.rename')}</Button
-            >
-            {#if station.pairing.state === 'paired' && unpairing !== station.id}
-              <Button variant="ghost" size="sm" onclick={() => (unpairing = station.id)}>{t('pair.unpair')}</Button>
-            {/if}
-          </div>
+          {#if !station.pairing.by_other}
+            <div class="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                onclick={() => {
+                  choosingFor = choosingFor === station.id ? '' : station.id;
+                  materials = [];
+                  material = undefined;
+                  spools = [];
+                }}
+              >
+                {t('station.choose')}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onclick={() => {
+                  renaming = station.id;
+                  newName = station.name;
+                }}>{t('station.rename')}</Button
+              >
+              {#if station.pairing.state === 'paired' && unpairing !== station.id}
+                <Button variant="ghost" size="sm" onclick={() => (unpairing = station.id)}>{t('pair.unpair')}</Button>
+              {/if}
+            </div>
+          {/if}
 
           {#if station.pairing.state === 'paired' && station.pairing.paired_by_you}
             <div class="flex flex-col gap-1 text-sm">
@@ -368,6 +375,7 @@
               {t('station.language')}
               <select
                 class={field}
+                disabled={station.pairing.by_other}
                 value={station.lang}
                 onchange={(event) => void choose(() => setLanguage(station.id, event.currentTarget.value))}
               >
@@ -380,6 +388,7 @@
               {t('station.skin')}
               <select
                 class={field}
+                disabled={station.pairing.by_other}
                 value={station.skin}
                 onchange={(event) => void choose(() => setSkin(station.id, event.currentTarget.value))}
               >

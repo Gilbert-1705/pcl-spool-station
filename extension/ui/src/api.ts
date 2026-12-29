@@ -57,6 +57,8 @@ export interface Pairing {
   state: 'paired' | 'pending' | 'none';
   paired_at?: string;
   paired_by_you?: boolean;
+  /** Someone else paired the station; only they may change it. */
+  by_other?: boolean;
   pending_expires?: string;
 }
 

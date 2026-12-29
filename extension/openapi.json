@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PCL Spool Station",
-    "version": "0.2.3",
+    "version": "0.2.5",
     "license": {
       "name": "MIT",
       "identifier": "MIT"

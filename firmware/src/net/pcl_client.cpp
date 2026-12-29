@@ -27,14 +27,16 @@ void takeTime(const std::string& date) {
   settimeofday(&tv, nullptr);
 }
 
+std::string ipPort(const IPAddress& ip, std::uint16_t port) {
+  return std::string(ip.toString().c_str()) + ":" + std::to_string(port);
+}
+
 // connectFailure names why a TLS connection did not come about: no TCP
-// connection, or the handshake, with mbedTLS' own text.
+// connection, or the handshake, with mbedTLS' own text (core/tls.hpp).
 std::string connectFailure(WiFiClientSecure& secure, const IPAddress& ip, std::uint16_t port) {
   char text[64] = {0};
   const int err = secure.lastError(text, sizeof(text));
-  std::string why = std::string(ip.toString().c_str()) + ":" + std::to_string(port);
-  why += err != 0 ? std::string(", TLS ") + text : std::string(", no connection");
-  return why;
+  return failureDetail(ipPort(ip, port), 0, "", err, text);
 }
 
 // logFailure writes the reason to the serial console, with the free memory:
@@ -185,13 +187,13 @@ PclClient::Answer PclClient::request(const char* method, const std::string& path
     a.body = std::string(http.getString().c_str());
     takeTime(std::string(http.header("Date").c_str()));
   } else {
-    a.why = std::string(HTTPClient::errorToString(status).c_str());
+    char text[64] = {0};
+    int err = 0;
     if (at.https) {
-      char text[64] = {0};
-      const int err = secure.lastError(text, sizeof(text));
+      err = secure.lastError(text, sizeof(text));
       if (!tls_.insecure && !tls_.ca.empty() && err == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED) a.tls = true;
-      if (err != 0) a.why += std::string(", TLS ") + text;
     }
+    a.why = failureDetail(ipPort(ip, at.port), status, HTTPClient::errorToString(status).c_str(), err, text);
     logFailure(a.why);
   }
   http.end();
