@@ -8,6 +8,7 @@
   import {
     type Assets,
     type MaterialRow,
+    forgetStation,
     pairStation,
     readAssets,
     readStations,
@@ -67,6 +68,15 @@
     try {
       await unpairStation(station.id);
       unpairing = '';
+      await load();
+    } catch (error) {
+      problem = explain(error);
+    }
+  };
+
+  const forget = async (station: Station): Promise<void> => {
+    try {
+      await forgetStation(station.id);
       await load();
     } catch (error) {
       problem = explain(error);
@@ -234,6 +244,8 @@
             </Badge>
             {#if station.pairing.state === 'paired'}
               <Badge variant="secondary">{t('pair.paired')}</Badge>
+            {:else if station.pairing.state === 'unknown'}
+              <Badge variant="destructive">{t('pair.unknown')}</Badge>
             {:else}
               <Badge variant="destructive">{t('pair.not_paired')}</Badge>
             {/if}
@@ -318,6 +330,9 @@
               >
               {#if station.pairing.state === 'paired' && unpairing !== station.id}
                 <Button variant="ghost" size="sm" onclick={() => (unpairing = station.id)}>{t('pair.unpair')}</Button>
+              {/if}
+              {#if station.pairing.state === 'pending' || station.pairing.state === 'none'}
+                <Button variant="ghost" size="sm" onclick={() => void forget(station)}>{t('pair.forget')}</Button>
               {/if}
             </div>
           {/if}

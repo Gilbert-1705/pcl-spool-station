@@ -259,7 +259,13 @@ func (s *Service) isPairer(w http.ResponseWriter, r *http.Request, id, by string
 		return false
 	}
 
-	p, ok := s.pairing(r.Context(), id)
+	p, ok, err := s.pairing(r.Context(), id)
+	if err != nil {
+		pairingFailed(w)
+
+		return false
+	}
+
 	if !ok {
 		problem(w, http.StatusNotFound, CodeNoPairing, "The station is not paired", id, nil)
 

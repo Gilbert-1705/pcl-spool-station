@@ -24,6 +24,7 @@ func TestARequestWithoutAPersonIsRefused(t *testing.T) {
 		{"PUT", "/skins/ocean", `{"format":"pss-skin/1","id":"ocean","name":"Ocean","colors":{"accent":"#1e88e5"}}`},
 		{"DELETE", "/skins/ocean", ""},
 		{"DELETE", "/empty-weights/ew_00", ""},
+		{"DELETE", "/stations/" + st, ""},
 		// And every other route.
 		{"GET", "/stations", ""},
 		{"POST", "/device/v1/state", `{"station":"` + st + `","key":"` + testKey + `","gross_g":1}`},
@@ -257,7 +258,7 @@ func TestOnlySoManyStationsWaitToBePaired(t *testing.T) {
 	}
 }
 
-// The eight page routes check the person themselves too, not only through
+// The page routes that change data check the person themselves too, not only through
 // the handler around them.
 func TestTheChangingPageRoutesCheckThePersonThemselves(t *testing.T) {
 	r := newRig(t)
@@ -266,6 +267,7 @@ func TestTheChangingPageRoutesCheckThePersonThemselves(t *testing.T) {
 		"rename":         r.svc.pageRename,
 		"select":         r.svc.pageSelect,
 		"unselect":       r.svc.pageUnselect,
+		"forget":         r.svc.pageForget,
 		"put language":   r.svc.pagePutLanguage,
 		"put skin":       r.svc.pagePutSkin,
 		"delete":         r.svc.pageDelete("lang"),

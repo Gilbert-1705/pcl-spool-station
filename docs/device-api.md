@@ -28,7 +28,8 @@ key's SHA-256 (`pair/<station>`).
    station/PAIRING_REQUIRED`; the request is kept for ten minutes. At most
    16 stations may wait to be paired: a station the module does not list yet
    gets `429 station/TOO_MANY_STATIONS` while 16 wait. A waiting station not
-   heard from for a day is forgotten when room is needed.
+   heard from for a day is forgotten when room is needed; the page can
+   remove one with `DELETE /stations/{id}` (409 for a paired station).
 2. A person enters the code on the page (`POST /stations/{id}/pair`
    `{"code":"482913"}`). The key's hash is stored, with the person and time.
 3. From then on every request that names the station must carry that key,
@@ -307,7 +308,7 @@ under `update`.
 | `station/TOOL_PRINTING` | 409 | assign or unassign: the printer is printing |
 | `station/TOOL_BUSY` | 409 | assign or unassign: the printer is busy or in a state the rules do not trust; `detail` is the state |
 | `station/TOOL_FROM_NFC` | 409 | assign: the printer read the spool in this tool off its NFC tag |
-| `station/STORE_UNAVAILABLE` | 503 | the server's record store did not answer (generic error on the station) |
+| `station/STORE_UNAVAILABLE` | 503 | the server's record store did not answer, or the station's stored pairing cannot be read (generic error on the station; it keeps its key and tries again) |
 | `station/FIRMWARE_UNAVAILABLE` | 503 | (page only) no data directory or upload route granted |
 | `station/FIRMWARE_KEY_MISSING` | 503 | (page only) the option `firmware_public_key` is empty |
 | `station/BAD_FIRMWARE` | 400 | (page only) the image was refused; `detail` says why |

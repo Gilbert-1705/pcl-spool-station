@@ -2,15 +2,45 @@
 
 #include <WebServer.h>
 #include <WiFi.h>
+#include <esp_random.h>
 
 namespace pss {
 namespace {
+
+// The setup closes by itself after this time, so it is not left open.
+constexpr std::uint32_t kPortalMs = 10 * 60 * 1000;
 
 WebServer server(80);
 Config held;
 void (*onSaved)(const Config&) = nullptr;
 std::string (*seenFp)() = nullptr;
 bool active = false;
+bool routed = false;       // the routes are set once, for every start
+std::uint32_t openedAt = 0;
+std::string formKey;       // random, in the form: only a page served here can save
+
+std::string randomHex(int bytes) {
+  static const char kHex[] = "0123456789abcdef";
+  std::string out;
+  for (int i = 0; i < bytes; ++i) {
+    const std::uint32_t r = esp_random();
+    out += kHex[r & 15U];
+    out += kHex[(r >> 4U) & 15U];
+  }
+  return out;
+}
+
+// refused answers a request that did not come over the setup network, or
+// that asked for another host (a page of another site whose name points
+// here). While the setup is open the station is in no other network.
+bool refused() {
+  if (WiFi.getMode() == WIFI_MODE_AP && server.client().localIP() == WiFi.softAPIP() &&
+      server.hostHeader() == WiFi.softAPIP().toString()) {
+    return false;
+  }
+  server.send(403, "text/plain; charset=utf-8", "Open http://192.168.4.1 in the station's setup network.");
+  return true;
+}
 
 String escape(const std::string& s) {
   String out;
@@ -27,6 +57,7 @@ String escape(const std::string& s) {
 }
 
 void page() {
+  if (refused()) return;
   const bool de = held.lang == "de";
   String html;
   html.reserve(6500);
@@ -37,6 +68,7 @@ void page() {
             "input[type=checkbox]{width:auto}fieldset{margin-top:1.2em}button{margin-top:1.2em;padding:.6em 1.2em}"
             "small{color:#666}</style></head>"
             "<body><h1>PCL Spool Station</h1><form method=post action=/save>");
+  html += "<input type=hidden name=key value=\"" + String(formKey.c_str()) + "\">";
   html += de ? "<label>WLAN</label>" : "<label>Wi-Fi network</label>";
   html += "<input name=ssid required autocapitalize=off autocorrect=off spellcheck=false value=\"" +
           escape(held.wifiSsid) + "\">";
@@ -52,8 +84,9 @@ void page() {
   html += de ? "<label>API-Token (Umfang operate)</label>" : "<label>API token (scope operate)</label>";
   html += F("<input name=token type=password autocomplete=off>");
   html += de ? "<small>In Prusa Connect: Einstellungen, API-Zugangsdaten. Leer lassen, um das gespeicherte zu "
-               "behalten.</small>"
-             : "<small>In Prusa Connect: Settings, API credentials. Leave empty to keep the stored one.</small>";
+               "behalten; für einen anderen Server oder eine schwächere Zertifikatsprüfung neu eingeben.</small>"
+             : "<small>In Prusa Connect: Settings, API credentials. Leave empty to keep the stored one; enter it again "
+               "for another server or a weaker certificate check.</small>";
   // How an https:// server is trusted: a pinned certificate (default), a CA,
   // or, only when chosen, no check at all.
   const std::string seen = seenFp != nullptr ? seenFp() : std::string();
@@ -83,15 +116,25 @@ void page() {
   html += "</select>";
   html += de ? "<button>Speichern und neu starten</button>" : "<button>Save and restart</button>";
   html += F("</form></body></html>");
+  server.sendHeader("Cache-Control", "no-store");
   server.send(200, "text/html; charset=utf-8", html);
 }
 
 void save() {
+  if (refused()) return;
+  if (formKey.empty() || formKey != server.arg("key").c_str()) {
+    server.send(403, "text/plain; charset=utf-8",
+                held.lang == "de" ? "Das Formular ist veraltet. Bitte http://192.168.4.1 neu laden."
+                                  : "The form is out of date. Please load http://192.168.4.1 again.");
+    return;
+  }
+
   Config c = held;
   c.wifiSsid = server.arg("ssid").c_str();
   if (server.arg("pass").length() > 0) c.wifiPass = server.arg("pass").c_str();
   c.server = normalizeServerUrl(server.arg("server").c_str());
-  if (server.arg("token").length() > 0) c.token = server.arg("token").c_str();
+  const bool newToken = server.arg("token").length() > 0;
+  if (newToken) c.token = server.arg("token").c_str();
   const std::string lang = server.arg("lang").c_str();
   if (validLangCode(lang) && lang != c.lang) {
     c.lang = lang;
@@ -117,6 +160,13 @@ void save() {
     return;
   }
 
+  if (!newToken && needsNewToken(held.server, held.tls, c.server, c.tls)) {
+    server.send(400, "text/plain; charset=utf-8",
+                c.lang == "de" ? "Anderer Server oder schwächere Zertifikatsprüfung: Bitte den API-Token neu eingeben."
+                               : "Another server or a weaker certificate check: please enter the API token again.");
+    return;
+  }
+
   server.send(200, "text/plain; charset=utf-8", Catalog::builtin(c.lang)->tr(T::setup_saved));
   delay(300);
   if (onSaved != nullptr) onSaved(c);
@@ -129,18 +179,40 @@ void portalStart(const Config& current, const std::string& apName, const std::st
   held = current;
   onSaved = saved;
   seenFp = seen;
-  WiFi.mode(current.wifiSsid.empty() ? WIFI_AP : WIFI_AP_STA);
+  formKey = randomHex(16);
+  // Only the setup network: the server listens on every interface, so the
+  // station leaves the home network while the setup is open. Without
+  // auto-reconnect, or the Wi-Fi events would bring it back.
+  WiFi.setAutoReconnect(false);
+  WiFi.disconnect();
+  WiFi.mode(WIFI_AP);
   WiFi.softAP(apName.c_str(), apPass.c_str());
-  server.on("/", HTTP_GET, page);
-  server.on("/save", HTTP_POST, save);
-  server.onNotFound(page);
+  if (!routed) {
+    server.on("/", HTTP_GET, page);
+    server.on("/save", HTTP_POST, save);
+    server.onNotFound(page);
+    routed = true;
+  }
   server.begin();
+  openedAt = millis();
   active = true;
+}
+
+void portalStop() {
+  if (!active) return;
+  active = false;
+  server.stop();
+  formKey.clear();
+  held = Config{};
+  WiFi.mode(WIFI_STA);  // drops the setup network
+  WiFi.setAutoReconnect(true);
 }
 
 void portalLoop() {
   if (active) server.handleClient();
 }
+
+bool portalExpired() { return active && millis() - openedAt >= kPortalMs; }
 
 bool portalActive() { return active; }
 

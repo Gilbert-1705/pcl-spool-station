@@ -1,7 +1,7 @@
 version: 2
 updates:
-  # The library that signs the release firmware (sign_firmware.py). CI signs
-  # a test image with it.
+  # The library that signs the release firmware (sign_firmware.py) and
+  # PlatformIO, which builds it. CI builds and signs a test image with them.
   - package-ecosystem: pip
     directory: /firmware/tools
     schedule:

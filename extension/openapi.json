@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PCL Spool Station",
-    "version": "0.2.5",
+    "version": "0.2.6",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -353,6 +353,29 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "pageStationForget",
+        "summary": "Remove a station that waits to be paired",
+        "description": "Takes a station that is not paired off the list. A paired station is unpaired first. A station that is still on asks to be paired again.",
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "default": {
+            "description": "problem+json with a station/* code"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/stations/{id}/select": {

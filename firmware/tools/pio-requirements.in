@@ -1,0 +1,6 @@
+# PlatformIO, which builds the station firmware in ci.yml and
+# firmware-release.yml. pio-requirements.txt is made from this file, with
+# hashes:
+#   uv pip compile --generate-hashes --universal --python-version 3.12 --no-header \
+#     pio-requirements.in -o pio-requirements.txt
+platformio==6.1.19

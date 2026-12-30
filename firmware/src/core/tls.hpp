@@ -50,6 +50,17 @@ struct Endpoint {
 // Bracketed IPv6 hosts are refused.
 bool splitUrl(const std::string& url, Endpoint& out);
 
+// needsNewToken tells whether the setup must ask for the API token again
+// instead of keeping the stored one, so that a stored token only goes to the
+// server it was entered for, checked as strictly as before. True when scheme,
+// host or port of the server change, when "do not check" is newly chosen, or
+// when a stored fingerprint or CA is taken away. Another fingerprint or CA in
+// its place (the server's certificate changed) keeps the token, as does
+// adding one. Without a stored server there is nothing to protect. Both
+// addresses are as normalizeServerUrl returns them.
+bool needsNewToken(const std::string& oldServer, const TlsTrust& oldTls, const std::string& newServer,
+                   const TlsTrust& newTls);
+
 // failureDetail says where a request got no answer, for the screen and the
 // log. ipPort is the server's address and port. httpError is HTTPClient's
 // negative code (0 when there was none) with its text; tlsError is

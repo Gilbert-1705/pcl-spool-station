@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -37,7 +38,7 @@ type Pairing struct {
 // PairingView is a station's pairing as the page sees it. It never holds the
 // key or its hash.
 type PairingView struct {
-	State       string     `json:"state"` // "paired", "pending" or "none"
+	State       string     `json:"state"` // "paired", "pending", "none" or "unknown" (could not be read)
 	PairedAt    *time.Time `json:"paired_at,omitempty"`
 	PairedByYou bool       `json:"paired_by_you,omitempty"`
 	// ByOther is set when someone else paired the station: only that person
@@ -73,15 +74,34 @@ var (
 
 func keyHash(key string) [32]byte { return sha256.Sum256([]byte(key)) }
 
-func (s *Service) pairing(ctx context.Context, id string) (Pairing, bool) {
-	var p Pairing
+// errBadPairing is a stored pairing that cannot be read as one.
+var errBadPairing = errors.New("station: the stored pairing is damaged")
 
+// pairing reads a station's pairing. Only a missing record means "not
+// paired" (false without an error). A store that does not answer or a damaged
+// record is an error: the station may well be paired, so callers refuse and
+// change nothing.
+func (s *Service) pairing(ctx context.Context, id string) (Pairing, bool, error) {
 	raw, err := s.store.Get(ctx, "pair/"+id)
-	if err != nil || json.Unmarshal(raw, &p) != nil || p.KeyHash == "" {
-		return Pairing{}, false
+	if errors.Is(err, ErrNoRecord) {
+		return Pairing{}, false, nil
 	}
 
-	return p, true
+	if err != nil {
+		return Pairing{}, false, err
+	}
+
+	var p Pairing
+	if json.Unmarshal(raw, &p) != nil || p.KeyHash == "" {
+		return Pairing{}, false, errBadPairing
+	}
+
+	return p, true, nil
+}
+
+// pairingFailed answers a request whose station's pairing could not be read.
+func pairingFailed(w http.ResponseWriter) {
+	storeFailed(w, "The pairing of the station could not be read")
 }
 
 // keyMatches compares a station's key with a stored hash in constant time.
@@ -105,7 +125,13 @@ func (s *Service) authStation(w http.ResponseWriter, r *http.Request, id, key st
 		return false
 	}
 
-	p, paired := s.pairing(r.Context(), id)
+	p, paired, err := s.pairing(r.Context(), id)
+	if err != nil {
+		pairingFailed(w)
+
+		return false
+	}
+
 	if !paired {
 		problem(w, http.StatusForbidden, CodePairingRequired, "The station is not paired",
 			"Say hello with a pairing code and enter it on the page.", nil)
@@ -164,7 +190,12 @@ func (s *Service) dropExpiredPairings() {
 }
 
 func (s *Service) pairingView(ctx context.Context, id, principal string) PairingView {
-	if p, ok := s.pairing(ctx, id); ok {
+	p, paired, err := s.pairing(ctx, id)
+	if err != nil {
+		return PairingView{State: "unknown"}
+	}
+
+	if paired {
 		at := p.PairedAt
 
 		return PairingView{
@@ -206,7 +237,14 @@ func (s *Service) pagePair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, paired := s.pairing(r.Context(), id); paired {
+	_, paired, err := s.pairing(r.Context(), id)
+	if err != nil {
+		pairingFailed(w)
+
+		return
+	}
+
+	if paired {
 		problem(w, http.StatusConflict, CodeAlreadyPaired, "The station is paired already",
 			"Unpair it first to pair it again.", nil)
 
@@ -265,7 +303,13 @@ func (s *Service) pagePair(w http.ResponseWriter, r *http.Request) {
 func (s *Service) pageUnpair(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 
-	p, ok := s.pairing(r.Context(), id)
+	p, ok, err := s.pairing(r.Context(), id)
+	if err != nil {
+		pairingFailed(w)
+
+		return
+	}
+
 	if !ok {
 		problem(w, http.StatusNotFound, CodeNoPairing, "The station is not paired", id, nil)
 
@@ -297,22 +341,30 @@ const (
 
 // roomForUnpaired tells whether a station that is not paired may be noted
 // and offered pairing. A station the module already lists always may; a new
-// one only while fewer than maxUnpaired stations wait.
-func (s *Service) roomForUnpaired(ctx context.Context, id string) bool {
+// one only while fewer than maxUnpaired stations wait. A station whose
+// pairing cannot be read is never forgotten.
+func (s *Service) roomForUnpaired(ctx context.Context, id string) (bool, error) {
 	if _, err := s.record(ctx, id); err == nil {
-		return true
+		return true, nil
 	}
 
 	keys, err := s.store.List(ctx, "station/")
 	if err != nil {
-		return false
+		return false, err
 	}
 
 	now, waiting := s.now(), 0
 
 	for _, key := range keys {
 		other := strings.TrimPrefix(key, "station/")
-		if _, paired := s.pairing(ctx, other); paired {
+
+		_, paired, err := s.pairing(ctx, other)
+		if err != nil && !errors.Is(err, errBadPairing) {
+			return false, err
+		}
+
+		// A damaged pairing is still one: it does not wait and is kept.
+		if err != nil || paired {
 			continue
 		}
 
@@ -325,5 +377,52 @@ func (s *Service) roomForUnpaired(ctx context.Context, id string) bool {
 		waiting++
 	}
 
-	return waiting < maxUnpaired
+	return waiting < maxUnpaired, nil
+}
+
+// pageForget removes a station that waits to be paired from the list, so it
+// no longer takes one of the maxUnpaired places. Anyone who operates the
+// module may, as anyone may pair it. A paired station is unpaired first; one
+// whose pairing cannot be read stays. A station that is still on asks again
+// and comes back.
+func (s *Service) pageForget(w http.ResponseWriter, r *http.Request) {
+	if !hasPerson(w, r) {
+		return
+	}
+
+	id := r.PathValue("id")
+
+	if _, err := s.record(r.Context(), id); errors.Is(err, ErrNoRecord) {
+		problem(w, http.StatusNotFound, CodeUnknownStation, "No such station", id, nil)
+
+		return
+	}
+
+	_, paired, err := s.pairing(r.Context(), id)
+	if err != nil {
+		pairingFailed(w)
+
+		return
+	}
+
+	if paired {
+		problem(w, http.StatusConflict, CodeAlreadyPaired, "The station is paired",
+			"Unpair it first to remove it from the list.", nil)
+
+		return
+	}
+
+	if err := s.store.Delete(r.Context(), "station/"+id); err != nil {
+		storeFailed(w, "The station could not be removed")
+
+		return
+	}
+
+	s.mu.Lock()
+	delete(s.pendings, id)
+	delete(s.live, id)
+	delete(s.selection, id)
+	s.mu.Unlock()
+
+	w.WriteHeader(http.StatusNoContent)
 }

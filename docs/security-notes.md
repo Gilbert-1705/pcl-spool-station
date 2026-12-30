@@ -1,6 +1,6 @@
 # Security notes
 
-For reviewers of `pcl-spool-station`. What the extension and the station can reach, what they send, what they store and how inputs are checked. State: 0.2.5. Released as 0.2.3; the firmware is tested on the station hardware.
+For reviewers of `pcl-spool-station`. What the extension and the station can reach, what they send, what they store and how inputs are checked. State: 0.2.6. First released as 0.2.3; the firmware is tested on the station hardware.
 
 ## Extension
 
@@ -23,6 +23,7 @@ Who may do what, beyond the host's check:
 |---|---|
 | Change a station: `PATCH /stations/{id}` (name, language, skin), `POST`/`DELETE /stations/{id}/select` | The person who paired it. A station that is not paired, or was paired before pairings named a person, by anyone who operates the module, as anyone may pair it |
 | `DELETE /stations/{id}/pair`, `PUT`/`DELETE /stations/{id}/firmware` | The person who paired it (firmware: nobody when the pairing names no person) |
+| `DELETE /stations/{id}` (a station that waits to be paired; a paired one is refused with 409) | Anyone who operates the module, as anyone may pair it |
 | `POST /stations/{id}/pair` | Anyone who operates the module and sees the code on the station's screen |
 | Shared files: `PUT`/`DELETE /languages/{code}`, `PUT`/`DELETE /skins/{id}`, `DELETE /empty-weights/{id}` | Anyone who operates the module. They belong to all stations on purpose, like settings of the module; nobody owns them. The extension cannot tell administrators from other people (the host passes only the person), so it cannot narrow this further. A language file is checked text by text (see "Inputs") and cannot do more than change the texts the stations show |
 | Device routes that name a station (`hello`, `state`, tags, `PATCH /device/v1/station`, empty weights, firmware chunks and results) | Whoever holds the station's pairing key, with the token of any person who operates the module. The key proves the station; the token says whose rights apply in Materials. The token is not bound to the person who paired the station: the person who sets the station up enters the token, and that may be someone else |
@@ -43,6 +44,7 @@ Known limits of this model (see "Open points"):
 - The module stores only the key's SHA-256 under `pair/<id>`, with the time and the person who paired. The comparison is constant-time.
 - An unpaired station sends a 6-digit code it shows on its screen; the request is kept in memory for ten minutes. A person enters the code on the page. Five wrong codes drop the request and block pairing that station for ten minutes; the code guessed at is not taken again, the station shows a new one. That leaves an attacker five guesses per ten minutes against a million codes.
 - Only the person who paired a station can unpair it, rename it, change its look or its selection, or update its firmware. A station that finds itself unpaired makes a new key before it asks again.
+- Only a missing `pair/<id>` record means "not paired". When the store does not answer or the record is damaged, every request that depends on the pairing is refused with 503 `station/STORE_UNAVAILABLE`, nothing is changed or removed, and the station keeps its key. The page shows such a station as "pairing unknown".
 - Station records of unpaired stations can still be created by anyone who operates the module (see "Open points").
 
 ### Inputs
@@ -54,7 +56,7 @@ Known limits of this model (see "Open points"):
 - Language files: the format, a language code `^[a-z]{2,3}(-[a-z0-9]{2,8})?$`, a name of 1–40 characters, only known keys; every text must have exactly the `%s` of the English text and no other `%` directive (the station passes the texts to `snprintf`), at most 200 bytes, valid UTF-8. A file with a broken text is refused as a whole. Skin files: an id `^[a-z0-9_-]{1,32}$`, known colour names, `#RRGGBB` only.
 - Tag memory sent by a station (`POST /device/v1/tags/read`) is parsed by `internal/opt`. Every length and offset in it is checked against the memory before it is used: a crafted tag is answered with an error, never a panic. `internal/opt` has fuzz tests for the tag parser and the CBOR decoder (`go test -fuzz`).
 - The spool or material chosen on the page for a station (`POST /stations/{id}/select`) is looked up in Materials as the person choosing before it is stored: the station opens it and, with "Save weight by itself", books weights to it. A choice the person cannot see is refused like Materials refuses it.
-- At most 16 stations wait to be paired. `hello` from a station the module does not list yet is answered `429 station/TOO_MANY_STATIONS` while 16 wait; a waiting station not heard from for a day is forgotten when room is needed.
+- At most 16 stations wait to be paired. `hello` from a station the module does not list yet is answered `429 station/TOO_MANY_STATIONS` while 16 wait; a waiting station not heard from for a day is forgotten when room is needed, and anyone who operates the module can remove a waiting station on the page.
 - Answers carry `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`. Files are served as `application/json`.
 
 ### Stored data (module records)
@@ -93,6 +95,9 @@ The records live in the server's record store (`resources.db`). The manifest req
   - **CA certificate** (PEM, at most 3000 bytes): mbedTLS checks the chain and the host name; a failed check is reported as "certificate not trusted".
   - **No check**, only when the checkbox is ticked: encrypted, any certificate accepted (`setInsecure()`).
 - The setup portal (`192.168.4.1`) runs only while the setup is incomplete or after "Setup" is chosen on the station. Its network is WPA2 with a 10-character password from the ESP32's hardware random number generator, new at every start and shown only on the station's screen. The form never shows the stored Wi-Fi password or token; empty fields keep them. Values are HTML-escaped.
+  - While it is open the station is in no other network (`WIFI_AP`), as the web server listens on every interface. Each request is also refused unless the station runs its access point only, the connection came in on the setup address and the `Host` header names it. The form carries a random key made at every opening; a save without it is refused.
+  - The stored token goes only to the server it was entered for: with another scheme, host or port, or a weaker check of the certificate ("do not check" newly chosen, fingerprint or CA removed), the token must be entered again (`needsNewToken` in `firmware/src/core/tls.cpp`). Another fingerprint or CA in place of the old one keeps it.
+  - The setup of a station already set up closes when the settings are left and after ten minutes. The first setup stays open until it is saved; there is no token yet.
 - No other services: no web server outside the portal, no mDNS. Updates are fetched by the station from the module (see "Firmware updates"); nothing listens for them.
 
 ### Stored data
@@ -108,7 +113,7 @@ The records live in the server's record store (`resources.db`). The manifest req
 
 - Prusa Connect Local is cloned at `CORE_COMMIT` (`v0.1.0-beta.3`) and refused unless it is `CORE_SHA` (`extension/Makefile`).
 - The page's dependencies are pinned in `extension/ui/pnpm-lock.yaml` (frozen installs, transitive dependencies only from the registry, new versions only after seven days).
-- The NFC library (STMicroelectronics/ELECHOUSE, licence SLA0052) is cloned at a fixed commit by `firmware/tools/fetch_nfc.py` and is not in the repository; the script applies `firmware/tools/st25r3916-i2c-no-irq.patch` (interrupt registers polled on I2C, the M5Stack Unit NFC has no interrupt line). PlatformIO libraries are pinned to versions in `firmware/platformio.ini`; PlatformIO itself is pinned in CI. The fonts are converted with `lv_font_conv@1.5.2` from LVGL v8.3.11's font files, fetched at build time.
+- The NFC library (STMicroelectronics/ELECHOUSE, licence SLA0052) is cloned at a fixed commit by `firmware/tools/fetch_nfc.py` and is not in the repository; the script applies `firmware/tools/st25r3916-i2c-no-irq.patch` (interrupt registers polled on I2C, the M5Stack Unit NFC has no interrupt line). PlatformIO itself is installed with hashes (`firmware/tools/pio-requirements.txt`). Its platform, toolchain and most libraries are pinned to versions in `firmware/platformio.ini`, not to hashes; LovyanGFX is pinned to a commit. The fonts are converted with `lv_font_conv` 1.5.2 (one npm package with its dependencies inside, checked against its SHA-256) from LVGL v8.3.11's font files, fetched at build time and checked as well.
 - GitHub Actions are pinned to commit SHAs. CI: tests and builds, Gitleaks, Trivy, Semgrep, CodeQL (Go, Actions), and a check that commit messages carry no session links.
 
 ## Open points

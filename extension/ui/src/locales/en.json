@@ -56,6 +56,8 @@
   "error.station/BAD_FILE": "The file cannot be used: {detail}",
   "pair.paired": "paired",
   "pair.not_paired": "not paired",
+  "pair.unknown": "pairing unknown",
+  "pair.forget": "Remove from the list",
   "pair.enter": "The station shows a pairing code. Enter it here:",
   "pair.code": "Pairing code",
   "pair.pair": "Pair",

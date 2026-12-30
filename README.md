@@ -11,7 +11,7 @@ It has two parts, both in this repository:
 
 The station knows nothing about materials or databases. The extension does the thinking, next to Materials. See [docs/architecture.md](docs/architecture.md) and the [device API](docs/device-api.md).
 
-Status: **beta (0.2.5)**. Built against Prusa Connect Local **v0.1.0-beta.3** and checked against the Materials API 0.3.1. The extension is tested against a simulated Materials extension and the OpenPrintTag sample tags; the firmware's logic is tested natively and the firmware builds for the ESP32-S3. The extension has run on Prusa Connect Local 0.1.0-beta.3 against a simulated station. The firmware runs on the station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) against Prusa Connect Local 0.1.0-beta.3: pairing, weighing, calibration, saving weights, reading and writing ICODE SLIX2 tags and assigning slots work.
+Status: **beta (0.2.6)**. Built against Prusa Connect Local **v0.1.0-beta.3** and checked against the Materials API 0.3.1. The extension is tested against a simulated Materials extension and the OpenPrintTag sample tags; the firmware's logic is tested natively and the firmware builds for the ESP32-S3. The extension has run on Prusa Connect Local 0.1.0-beta.3 against a simulated station. The firmware runs on the station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) against Prusa Connect Local 0.1.0-beta.3: pairing, weighing, calibration, saving weights, reading and writing ICODE SLIX2 tags and assigning slots work.
 
 ## Screens
 
@@ -53,7 +53,7 @@ Once the extension is published on the Prusa Plugin Marketplace, install it in P
 make core       # fetches the Prusa Connect Local source tree into extension/.core and builds its UI libraries
 make test-extension
 make release    # builds extension/release/spool-station/ and extension/release/spool-station-<version>.tar.gz
-prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.5 -from extension/release/spool-station -approve
+prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.6 -from extension/release/spool-station -approve
 ```
 
 Approve its call to `com.github.aux.prusa3d.materials`. The page appears under Extensions as **Spool station**.
@@ -86,7 +86,7 @@ Firmware updates through the page need two approvals at install: the data direct
 2. On first start the station opens a Wi-Fi network `PCL-Spool-xxxx`. Its password is shown on the station's screen. Join it and open `http://192.168.4.1`.
 3. Enter your Wi-Fi, the address of Prusa Connect Local (for example `https://connect.example` or `http://192.0.2.10:8080`), an API token and the language. Create the token in Prusa Connect under Settings → API credentials, with scope **operate**. Use a token for this station only.
 4. For an `https://` address, choose how the station trusts the server (section "Only for https://" in the form):
-   - **Fingerprint** (default way): leave the field empty and save. The station connects, sends nothing and shows the SHA-256 fingerprint of the server's certificate under Settings and in the form ("Last shown by the server"). Compare it with the certificate in your browser, enter it and save again. From then on the station sends the token only to a server with exactly this certificate. After a certificate change, enter the new fingerprint.
+   - **Fingerprint** (default way): leave the field empty and save. The station connects, sends nothing and shows the SHA-256 fingerprint of the server's certificate under Settings and in the form ("Last shown by the server"). Compare it with the certificate in your browser, enter it and save again. From then on the station sends the token only to a server with exactly this certificate. After a certificate change, enter the new fingerprint; the token is kept.
    - **CA certificate**: paste the PEM of the CA that issued the server certificate (for example your own home CA). The chain and the host name are checked; use a host name in the address, not an IP address.
    - **Do not check the certificate**: encrypted, but any certificate is accepted. Only for a network you trust.
 
@@ -95,6 +95,8 @@ Firmware updates through the page need two approvals at install: the data direct
 6. Tare the empty scale and calibrate it with a known weight under Settings.
 
 Language and look can be changed on the station (Settings → Language and look) or for each station on the page.
+
+To change the Wi-Fi or the server later, open *Settings → Connection → Network and server* and join the setup network again. The station is offline meanwhile; the setup closes when you leave the settings, or after ten minutes. For another server, or a weaker certificate check, enter the API token again.
 
 ### Firmware: release images or your own build
 
@@ -117,7 +119,7 @@ The NFC driver in every firmware image is STMicroelectronics code under SLA0052:
 - The station talks only to the Prusa Connect Local address you enter, with the API token as a bearer token. The extension makes no connections outside Prusa Connect; it calls Materials through the host, as the person the token belongs to.
 - Use `https://` for the server address where you can. By default the station checks the server's certificate against a pinned fingerprint or a CA (see the setup); not checking it is an option you have to choose. On `http://` the token travels in the clear on your network.
 - Each station is paired once with a code from its screen. It proves itself with a random key it made; the extension keeps only the key's SHA-256. Requests that speak for a station without its key are refused. Only the person who paired a station can rename it, change its look or selection, unpair it or update its firmware; languages, skins and saved empty weights are shared by everyone who operates the module.
-- The setup network is WPA2-protected with a password that is new at every start and shown only on the station's screen.
+- The setup network is WPA2-protected with a password that is new at every start and shown only on the station's screen. The setup page is reachable in that network only.
 - Details for reviewers: [docs/security-notes.md](docs/security-notes.md). Reporting vulnerabilities: [SECURITY.md](SECURITY.md).
 
 ## Develop
