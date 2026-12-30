@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 - Release: `firmware-release.yml` signs the station firmware and attaches the `.pssfw`, in a job of its own that waits for the maintainer's approval in the environment `release`. The maintainer's private firmware key is now a secret of that environment; before, updates were signed by hand. Stations and their built-in key do not change. See `docs/releasing.md`.
+- Firmware build: LovyanGFX 1.2.27 comes from its commit on GitHub. The PlatformIO registry no longer offers this version, so no firmware could be built.
 
 ## [0.2.5] - 2026-12-28
 
