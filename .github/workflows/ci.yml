@@ -139,3 +139,16 @@ jobs:
             0xe000 "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
             0x10000 "$build/firmware.bin"
           ls -l "$RUNNER_TEMP/full.bin"
+
+      - name: Sign the image as the release does
+        # Same script and pinned library as firmware-release.yml, with a
+        # throwaway key made here; the maintainer's key is not needed.
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sign-venv"
+          "$RUNNER_TEMP/sign-venv/bin/python" -m pip install \
+            --require-hashes --only-binary :all: -r firmware/tools/sign-requirements.txt
+          PSS_FIRMWARE_KEY="$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384)"
+          PSS_FIRMWARE_PUBLIC_KEY="$(printf '%s\n' "$PSS_FIRMWARE_KEY" | openssl pkey -pubout)"
+          export PSS_FIRMWARE_KEY PSS_FIRMWARE_PUBLIC_KEY
+          PYTHON="$RUNNER_TEMP/sign-venv/bin/python" firmware/tools/sign_release.sh \
+            "$(tr -d '[:space:]' < VERSION)" firmware/.pio/build/station/firmware.bin "$RUNNER_TEMP/test.pssfw"

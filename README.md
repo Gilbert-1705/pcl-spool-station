@@ -102,8 +102,9 @@ Language and look can be changed on the station (Settings → Language and look)
 
 - `pcl-spool-station-<version>-full.bin`: bootloader, partition table and firmware in one file, for the first flash over USB:
   `esptool.py --chip esp32s3 write_flash 0x0 pcl-spool-station-<version>-full.bin`
-- `pcl-spool-station-<version>-app.bin`: the firmware alone, the image the maintainer signs for updates through the page.
-- `SHA256SUMS` for both.
+- `pcl-spool-station-<version>-app.bin`: the firmware alone, without a signature.
+- `pcl-spool-station-<version>.pssfw`: the same firmware, signed with the maintainer's key, for updates through the page.
+- `SHA256SUMS` for all of them.
 
 A release image has the maintainer's public firmware key built in. It takes updates only if they are signed with the maintainer's key: put the public key from the release notes into the option `firmware_public_key` and upload the signed `.pssfw` files from later releases. You cannot sign updates for it yourself.
 

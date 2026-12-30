@@ -81,7 +81,7 @@ The records live in the server's record store (`resources.db`). The manifest req
 - The public key comes into the build from `PSS_FIRMWARE_KEY_FILE` or `~/firmware-signing.pub` (`firmware/tools/firmware_key.py`); it is not in the repository, so a build from the public sources does not trust the maintainer's key. A build without a key refuses every update. The script refuses anything that is not a 120-byte P-384 public key, so a private key is never built in.
 - Rollback: the bootloader's app rollback is on. A new image runs as "pending" until its first answer from the server (network, TLS and pairing key work), then it is kept. Without that answer within 180 s, or after a crash before it, the bootloader starts the previous firmware, which reports `rolled_back`. The version being installed is kept in NVS (`pss-ota/pending`) only to report the outcome.
 - No secure boot and no flash encryption (they burn eFuses): whoever can flash the station over USB can still run any firmware on it. The signature protects the way over the network, not the device in someone's hands.
-- The private key never goes into the repository or the extension.
+- The private key never goes into the repository or the extension. The maintainer's key is a secret of the GitHub environment `release`: only the signing job of `firmware-release.yml` gets it, for a `v*` tag and after the maintainer's approval, and that job does not build anything. Whoever controls the maintainer's GitHub account could still sign an update; a station installs one only after the person who paired it uploads the file and someone taps on the station.
 
 ## Station (firmware)
 
