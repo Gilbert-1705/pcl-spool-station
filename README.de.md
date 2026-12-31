@@ -102,8 +102,9 @@ Sprache und Aussehen lassen sich an der Station (Einstellungen → Sprache und A
 
 - `pcl-spool-station-<version>-full.bin`: Bootloader, Partitionstabelle und Firmware in einer Datei, für das erste Flashen per USB:
   `esptool.py --chip esp32s3 write_flash 0x0 pcl-spool-station-<version>-full.bin`
-- `pcl-spool-station-<version>-app.bin`: nur die Firmware, das Image, das der Maintainer für Updates über die Seite signiert.
-- `SHA256SUMS` für beide.
+- `pcl-spool-station-<version>-app.bin`: nur die Firmware, ohne Signatur.
+- `pcl-spool-station-<version>.pssfw`: dieselbe Firmware, mit dem Schlüssel des Maintainers signiert, für Updates über die Seite.
+- `SHA256SUMS` für alle.
 
 In einem Release-Image steckt der öffentliche Firmware-Schlüssel des Maintainers. Es nimmt nur Updates an, die mit dessen Schlüssel signiert sind: den öffentlichen Schlüssel aus den Release-Notes in die Option `firmware_public_key` eintragen und die signierten `.pssfw` späterer Releases hochladen. Eigene Updates lassen sich dafür nicht signieren.
 

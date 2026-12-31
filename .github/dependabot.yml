@@ -1,6 +1,16 @@
 version: 2
 updates:
-  # Only GitHub Actions. extension/go.mod and extension/ui/pnpm-lock.yaml
+  # The library that signs the release firmware (sign_firmware.py). CI signs
+  # a test image with it.
+  - package-ecosystem: pip
+    directory: /firmware/tools
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    cooldown:
+      default-days: 7
+
+  # GitHub Actions. extension/go.mod and extension/ui/pnpm-lock.yaml
   # point at the Prusa Connect Local source tree in extension/.core (replace /
   # link:), which Dependabot cannot resolve; those follow CORE_COMMIT in
   # extension/Makefile. The firmware's PlatformIO libraries are pinned in

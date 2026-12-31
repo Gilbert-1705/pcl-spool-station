@@ -1,0 +1,4 @@
+# What sign_firmware.py needs, for the signing job of firmware-release.yml.
+# sign-requirements.txt is made from this file, with hashes:
+#   pip-compile --generate-hashes --strip-extras --no-header sign-requirements.in -o sign-requirements.txt
+cryptography==51.0.1
