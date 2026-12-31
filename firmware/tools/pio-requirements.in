@@ -3,4 +3,4 @@
 # hashes:
 #   uv pip compile --generate-hashes --universal --python-version 3.12 --no-header \
 #     pio-requirements.in -o pio-requirements.txt
-platformio==6.1.19
+platformio==6.2.0
