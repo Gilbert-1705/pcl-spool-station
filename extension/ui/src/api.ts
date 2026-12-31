@@ -54,7 +54,8 @@ export interface FirmwareView {
 
 /** A station's pairing; never the key. */
 export interface Pairing {
-  state: 'paired' | 'pending' | 'none';
+  /** 'unknown': the pairing could not be read. */
+  state: 'paired' | 'pending' | 'none' | 'unknown';
   paired_at?: string;
   paired_by_you?: boolean;
   /** Someone else paired the station; only they may change it. */
@@ -200,6 +201,9 @@ export const pairStation = (id: string, code: string): Promise<Pairing> =>
 
 export const unpairStation = (id: string): Promise<Pairing> =>
   call('DELETE', `/stations/${encodeURIComponent(id)}/pair`);
+
+/** Takes a station that waits to be paired off the list. */
+export const forgetStation = (id: string): Promise<void> => call('DELETE', `/stations/${encodeURIComponent(id)}`);
 
 export const sendSpool = (id: string, spool: number): Promise<Selection> =>
   call('POST', `/stations/${encodeURIComponent(id)}/select`, { kind: 'spool', spool_id: spool });

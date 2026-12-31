@@ -107,6 +107,20 @@ bool splitUrl(const std::string& url, Endpoint& out) {
   return true;
 }
 
+bool needsNewToken(const std::string& oldServer, const TlsTrust& oldTls, const std::string& newServer,
+                   const TlsTrust& newTls) {
+  if (oldServer.empty()) return false;
+  Endpoint was;
+  Endpoint is;
+  // An address that cannot be read counts as another one.
+  if (!splitUrl(oldServer, was) || !splitUrl(newServer, is)) return true;
+  if (was.https != is.https || was.host != is.host || was.port != is.port) return true;
+  if (!is.https) return false;  // the trust settings have no effect
+  if (newTls.insecure) return !oldTls.insecure;
+  if (!oldTls.fingerprint.empty() && newTls.fingerprint.empty()) return true;
+  return !oldTls.ca.empty() && newTls.ca.empty();
+}
+
 std::string failureDetail(const std::string& ipPort, int httpError, const std::string& httpText, int tlsError,
                           const std::string& tlsText) {
   constexpr int kNoTcp = -1;  // ssl_client: socket, connect or handshake timeout; HTTPClient: connection refused

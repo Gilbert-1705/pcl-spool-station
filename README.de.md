@@ -11,7 +11,7 @@ Es besteht aus zwei Teilen, beide in diesem Repository:
 
 Die Station weiß nichts über Materialien oder Datenbanken. Die Logik steckt in der Erweiterung, direkt neben Materials. Siehe [docs/architecture.md](docs/architecture.md) und die [Geräte-API](docs/device-api.md) (englisch).
 
-Stand: **Beta (0.2.5)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**, geprüft gegen die Materials-API 0.3.1. Die Erweiterung ist gegen ein nachgebautes Materials und die OpenPrintTag-Beispiel-Tags getestet, die Logik der Firmware nativ; die Firmware baut für den ESP32-S3. Die Erweiterung lief auf Prusa Connect Local 0.1.0-beta.3 gegen eine simulierte Station. Die Firmware läuft auf der Station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) gegen Prusa Connect Local 0.1.0-beta.3: Koppeln, Wiegen, Kalibrieren, Gewichte speichern, ICODE-SLIX2-Tags lesen und schreiben und Slots zuweisen funktionieren.
+Stand: **Beta (0.2.6)**. Gebaut gegen Prusa Connect Local **v0.1.0-beta.3**, geprüft gegen die Materials-API 0.3.1. Die Erweiterung ist gegen ein nachgebautes Materials und die OpenPrintTag-Beispiel-Tags getestet, die Logik der Firmware nativ; die Firmware baut für den ESP32-S3. Die Erweiterung lief auf Prusa Connect Local 0.1.0-beta.3 gegen eine simulierte Station. Die Firmware läuft auf der Station (WT32-SC01 Plus, NAU7802, M5Stack Unit NFC) gegen Prusa Connect Local 0.1.0-beta.3: Koppeln, Wiegen, Kalibrieren, Gewichte speichern, ICODE-SLIX2-Tags lesen und schreiben und Slots zuweisen funktionieren.
 
 ## Bildschirme
 
@@ -53,7 +53,7 @@ Sobald die Erweiterung im Prusa Plugin Marketplace veröffentlicht ist, wird sie
 make core       # holt den Quellbaum von Prusa Connect Local nach extension/.core und baut dessen UI-Bibliotheken
 make test-extension
 make release    # baut extension/release/spool-station/ und extension/release/spool-station-<version>.tar.gz
-prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.5 -from extension/release/spool-station -approve
+prusa-connect module add github.com/gilbert-1705/pcl-spool-station@0.2.6 -from extension/release/spool-station -approve
 ```
 
 Den Aufruf von `com.github.aux.prusa3d.materials` freigeben. Die Seite erscheint unter Extensions als **Spool station**.
@@ -86,7 +86,7 @@ Firmware-Updates über die Seite brauchen bei der Installation zwei Freigaben: d
 2. Beim ersten Start öffnet die Station das WLAN `PCL-Spool-xxxx`. Das Passwort steht auf dem Bildschirm der Station. Verbinden und `http://192.168.4.1` öffnen.
 3. WLAN, Adresse von Prusa Connect Local (zum Beispiel `https://connect.example` oder `http://192.0.2.10:8080`), API-Token und Sprache eintragen. Den Token in Prusa Connect unter Settings → API credentials mit Umfang **operate** anlegen, und zwar nur für diese Station.
 4. Bei einer `https://`-Adresse festlegen, wie die Station dem Server vertraut (Abschnitt „Nur bei https://“ im Formular):
-   - **Fingerabdruck** (Standardweg): Feld leer lassen und speichern. Die Station verbindet sich, sendet nichts und zeigt den SHA-256-Fingerabdruck des Serverzertifikats unter Einstellungen und im Formular („Zuletzt vom Server gezeigt“). Mit dem Zertifikat im Browser vergleichen, eintragen und erneut speichern. Ab dann sendet die Station den Token nur an einen Server mit genau diesem Zertifikat. Nach einem Zertifikatswechsel den neuen Fingerabdruck eintragen.
+   - **Fingerabdruck** (Standardweg): Feld leer lassen und speichern. Die Station verbindet sich, sendet nichts und zeigt den SHA-256-Fingerabdruck des Serverzertifikats unter Einstellungen und im Formular („Zuletzt vom Server gezeigt“). Mit dem Zertifikat im Browser vergleichen, eintragen und erneut speichern. Ab dann sendet die Station den Token nur an einen Server mit genau diesem Zertifikat. Nach einem Zertifikatswechsel den neuen Fingerabdruck eintragen; der Token bleibt.
    - **CA-Zertifikat**: das PEM der CA einfügen, die das Serverzertifikat ausgestellt hat (zum Beispiel die eigene Heim-CA). Geprüft werden Kette und Hostname; in der Adresse einen Hostnamen verwenden, keine IP-Adresse.
    - **Zertifikat nicht prüfen**: verschlüsselt, aber jedes Zertifikat wird angenommen. Nur für ein Netz, dem man vertraut.
 
@@ -95,6 +95,8 @@ Firmware-Updates über die Seite brauchen bei der Installation zwei Freigaben: d
 6. Die leere Waage tarieren und unter Einstellungen mit einem bekannten Gewicht kalibrieren.
 
 Sprache und Aussehen lassen sich an der Station (Einstellungen → Sprache und Aussehen) oder je Station auf der Seite ändern.
+
+WLAN oder Server später ändern: *Einstellungen → Verbindung → Netzwerk und Server* öffnen und wieder das Einrichtungs-WLAN verbinden. Die Station ist so lange offline; die Einrichtung schließt sich beim Verlassen der Einstellungen oder nach zehn Minuten. Für einen anderen Server oder eine schwächere Zertifikatsprüfung den API-Token neu eingeben.
 
 ### Firmware: Release-Image oder eigener Build
 
@@ -117,7 +119,7 @@ Der NFC-Treiber in jedem Firmware-Image ist Code von STMicroelectronics unter SL
 - Die Station spricht nur mit der eingetragenen Adresse von Prusa Connect Local und schickt den API-Token als Bearer-Token. Die Erweiterung baut keine Verbindungen außerhalb von Prusa Connect auf; sie ruft Materials über den Host auf, im Namen der Person, der der Token gehört.
 - Wo möglich `https://` als Serveradresse verwenden. Standardmäßig prüft die Station das Zertifikat des Servers gegen einen hinterlegten Fingerabdruck oder eine CA (siehe Einrichtung); es nicht zu prüfen, muss man ausdrücklich wählen. Bei `http://` geht der Token im Klartext durch das eigene Netz.
 - Jede Station wird einmal mit einem Code von ihrem Bildschirm gekoppelt. Sie weist sich mit einem zufälligen Schlüssel aus, den sie selbst erzeugt hat; die Erweiterung speichert nur dessen SHA-256. Anfragen, die ohne diesen Schlüssel für eine Station sprechen, werden abgelehnt. Umbenennen, Aussehen und Auswahl ändern, Entkoppeln und Firmware-Updates kann nur die Person, die die Station gekoppelt hat; Sprachen, Farbschemata und gespeicherte Leergewichte teilen sich alle, die die Erweiterung bedienen dürfen.
-- Das Einrichtungs-WLAN ist mit WPA2 geschützt; das Passwort ist bei jedem Start neu und steht nur auf dem Bildschirm der Station.
+- Das Einrichtungs-WLAN ist mit WPA2 geschützt; das Passwort ist bei jedem Start neu und steht nur auf dem Bildschirm der Station. Die Einrichtungsseite ist nur in diesem WLAN erreichbar.
 - Details für Prüfende: [docs/security-notes.md](docs/security-notes.md) (englisch). Schwachstellen melden: [SECURITY.md](SECURITY.md).
 
 ## Entwickeln

@@ -106,7 +106,15 @@ func (s *Service) hello(w http.ResponseWriter, r *http.Request) {
 	// A paired station must show its key. One that is not paired yet asks to
 	// be, with the code on its screen; nothing else is answered until a
 	// person enters that code on the page.
-	if p, paired := s.pairing(r.Context(), in.Station); paired {
+	p, paired, err := s.pairing(r.Context(), in.Station)
+	if err != nil {
+		// Not "not paired": the station would throw its key away.
+		pairingFailed(w)
+
+		return
+	}
+
+	if paired {
 		if !keyMatches(p, in.Key) {
 			problem(w, http.StatusForbidden, CodeKeyRefused, "The station key is not the paired one",
 				"Unpair the station on the page and pair it again.", nil)
@@ -120,7 +128,14 @@ func (s *Service) hello(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if !s.roomForUnpaired(r.Context(), in.Station) {
+		room, err := s.roomForUnpaired(r.Context(), in.Station)
+		if err != nil {
+			storeFailed(w, "The stations could not be read")
+
+			return
+		}
+
+		if !room {
 			problem(w, http.StatusTooManyRequests, CodeTooManyStations, "Too many stations wait to be paired",
 				"Pair a waiting station on the page first.", nil)
 
@@ -138,6 +153,13 @@ func (s *Service) hello(w http.ResponseWriter, r *http.Request) {
 	now := s.now().UTC()
 
 	rec, err := s.record(r.Context(), in.Station)
+	if unread(err) {
+		// Storing a new record would lose the station's name and look.
+		storeFailed(w, "The station could not be read")
+
+		return
+	}
+
 	fresh := err != nil
 
 	if fresh {
@@ -186,6 +208,10 @@ func (s *Service) noteStation(ctx context.Context, id, firmware string) {
 	now := s.now().UTC()
 
 	rec, err := s.record(ctx, id)
+	if unread(err) {
+		return
+	}
+
 	if err != nil {
 		rec = Record{ID: id, Name: "Spool station " + id[len(id)-4:], FirstSeen: now}
 	}

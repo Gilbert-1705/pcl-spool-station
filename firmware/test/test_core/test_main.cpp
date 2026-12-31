@@ -653,6 +653,45 @@ void test_ca_pem() {
   TEST_ASSERT_FALSE(validCaPem("-----BEGIN CERTIFICATE-----" + std::string(kMaxCaPem, 'A') + "-----END CERTIFICATE-----"));
 }
 
+// The setup keeps the stored token only for the server it was entered for.
+void test_a_new_server_needs_a_new_token() {
+  const std::string fp(64, 'a');
+  const std::string other(64, 'b');
+  const std::string ca = "-----BEGIN CERTIFICATE-----";
+  const std::string at = "https://connect.example";
+  const TlsTrust none;
+  const TlsTrust pinned{fp, "", false};
+  const TlsTrust signedBy{"", ca, false};
+  const TlsTrust unchecked{"", "", true};
+
+  // First setup, and nothing changed.
+  TEST_ASSERT_FALSE(needsNewToken("", none, at, none));
+  TEST_ASSERT_FALSE(needsNewToken(at, pinned, at, pinned));
+  TEST_ASSERT_FALSE(needsNewToken(at, pinned, "https://connect.example:443", pinned));
+  TEST_ASSERT_FALSE(needsNewToken(at, unchecked, at, unchecked));
+
+  // Another scheme, host or port.
+  TEST_ASSERT_TRUE(needsNewToken(at, pinned, "http://connect.example", pinned));
+  TEST_ASSERT_TRUE(needsNewToken(at, pinned, "https://other.example", pinned));
+  TEST_ASSERT_TRUE(needsNewToken(at, pinned, "https://connect.example:8443", pinned));
+  TEST_ASSERT_TRUE(needsNewToken("http://192.0.2.10:8080", none, "http://192.0.2.11:8080", none));
+  TEST_ASSERT_TRUE(needsNewToken(at, pinned, "https://user@connect.example", pinned));
+
+  // A weaker check of the certificate.
+  TEST_ASSERT_TRUE(needsNewToken(at, pinned, at, TlsTrust{fp, "", true}));
+  TEST_ASSERT_TRUE(needsNewToken(at, none, at, unchecked));
+  TEST_ASSERT_TRUE(needsNewToken(at, pinned, at, none));
+  TEST_ASSERT_TRUE(needsNewToken(at, signedBy, at, pinned));
+
+  // A stricter one, or a new certificate of the same server.
+  TEST_ASSERT_FALSE(needsNewToken(at, none, at, pinned));
+  TEST_ASSERT_FALSE(needsNewToken(at, unchecked, at, signedBy));
+  TEST_ASSERT_FALSE(needsNewToken(at, pinned, at, TlsTrust{other, "", false}));
+
+  // On http:// the certificate settings mean nothing.
+  TEST_ASSERT_FALSE(needsNewToken("http://192.0.2.10", pinned, "http://192.0.2.10", unchecked));
+}
+
 // S-19: a server that cannot be reached reads "no connection", not a TLS
 // error; arduino-esp32 reports that as -1 ("Generic error").
 void test_failure_detail() {
@@ -1202,6 +1241,7 @@ int main(int, char**) {
   RUN_TEST(test_fingerprint_forms);
   RUN_TEST(test_ca_pem);
   RUN_TEST(test_split_url);
+  RUN_TEST(test_a_new_server_needs_a_new_token);
   RUN_TEST(test_failure_detail);
   RUN_TEST(test_untrusted_server_says_why_once);
   RUN_TEST(test_unreachable_server_says_where);

@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-30
+
+The setup and the pairing are stricter. Update the stations too: the changes to the setup are in the firmware.
+
+### Added
+- Page: a station that waits to be paired can be removed from the list ("Remove from the list", `DELETE /stations/{id}`), which frees its place among the 16 that may wait. A paired station is unpaired first; one that is still on asks again and comes back.
+
+### Security
+- Station: the setup page is served in the station's own setup network only. The station leaves the home Wi-Fi while the setup is open and joins it again afterwards.
+- Station: the setup of a station already set up closes when its settings are left, and after ten minutes. The first setup stays open until it is saved.
+- Station: the setup asks for the API token again when the server's scheme, host or port changes, or when its certificate is to be checked less strictly. Another fingerprint or CA in place of the old one keeps the token.
+- Station: the setup form is accepted only from the page the station served, and only under its own address.
+- Extension: when a stored pairing cannot be read, the request is refused with 503 `station/STORE_UNAVAILABLE` and nothing is changed or removed; the page shows "pairing unknown". Only a missing record counts as "not paired". Likewise, a station's name and look are kept when its record cannot be read.
+- Firmware build: PlatformIO and everything it needs from PyPI is installed with hashes, and `lv_font_conv` is downloaded as one package and checked against its SHA-256. The packages from the PlatformIO registry are still pinned by version only.
+
 ### Changed
 - Release: `firmware-release.yml` signs the station firmware and attaches the `.pssfw`, in a job of its own that waits for the maintainer's approval in the environment `release`. The maintainer's private firmware key is now a secret of that environment; before, updates were signed by hand. Stations and their built-in key do not change. See `docs/releasing.md`.
 - Firmware build: LovyanGFX 1.2.27 comes from its commit on GitHub. The PlatformIO registry no longer offers this version, so no firmware could be built.

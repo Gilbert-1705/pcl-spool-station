@@ -11,7 +11,7 @@ make            # out/en-<scene>.png and out/de-<scene>.png
 ```
 
 Needs git, a C/C++ compiler, make, zlib headers (`zlib1g-dev`), python3 and
-node with npx (for the fonts, as in the firmware build). LVGL v8.3.11 and
+node (for the fonts, as in the firmware build). LVGL v8.3.11 and
 ArduinoJson v7.4.3 are fetched into `firmware/.sim/` and checked against their
 commits.
 

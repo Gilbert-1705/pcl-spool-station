@@ -135,6 +135,7 @@ void rekey() {
 
 constexpr std::uint32_t kProveMs = 180000;
 bool proving = false;  // this firmware runs for the first time after an update
+std::uint32_t provingSince = 0;
 
 std::string pendingUpdate() {
   Preferences p;
@@ -194,6 +195,21 @@ void installUpdate() {
   // again. A broken connection or a flash error may be tried again.
   if (out != OtaOutcome::network && out != OtaOutcome::write) flow->putOffUpdate();
   flow->say(T::update_failed, otaReason(out), true);
+}
+
+void joinWifi() {
+  WiFi.mode(WIFI_STA);
+  WiFi.setHostname(status.apName.c_str());
+  WiFi.begin(config.wifiSsid.c_str(), config.wifiPass.c_str());
+}
+
+// closeSetup ends the setup and goes back to the home Wi-Fi. While the setup
+// was open the station could not reach the server, so a new firmware gets
+// its full time to prove itself again.
+void closeSetup() {
+  portalStop();
+  provingSince = millis();
+  joinWifi();
 }
 
 void portalSaved(const Config& c) {
@@ -271,7 +287,11 @@ void handle(const Action& a) {
       saveConfig(config);
       break;
     case Act::open_portal:
-      if (!portalActive()) portalStart(config, status.apName, status.apPass, portalSaved, seenFingerprint);
+      if (!portalActive()) {
+        connected = false;
+        f.setOnline(false);
+        portalStart(config, status.apName, status.apPass, portalSaved, seenFingerprint);
+      }
       break;
     case Act::restart: restartSoon(); break;
     case Act::reset_pairing:
@@ -304,7 +324,15 @@ void worker(void*) {
       case NfcReader::Event::none: break;
     }
 
-    if (config.complete()) {
+    // The setup of a station already set up closes when its settings are left
+    // and after a while; the first setup stays open until it is saved.
+    if (portalActive() && config.complete() && (flow->view().screen != Screen::settings || portalExpired())) {
+      closeSetup();
+      lastWifiTry = now;
+      publish();
+    }
+
+    if (config.complete() && !portalActive()) {
       if (WiFi.status() == WL_CONNECTED) {
         // A refused key or a lost pairing needs a new hello; tries are spaced.
         if (connected && flow->view().pairing != PairState::paired) connected = false;
@@ -331,7 +359,7 @@ void worker(void*) {
       }
     }
 
-    if (proving && now > kProveMs) otaRollback();
+    if (proving && !portalActive() && millis() - provingSince > kProveMs) otaRollback();
 
     portalLoop();
 
@@ -447,9 +475,7 @@ void appStart() {
   flow->onChange = publish;
 
   if (config.complete()) {
-    WiFi.mode(WIFI_STA);
-    WiFi.setHostname(status.apName.c_str());
-    WiFi.begin(config.wifiSsid.c_str(), config.wifiPass.c_str());
+    joinWifi();
   } else {
     portalStart(config, status.apName, status.apPass, portalSaved, seenFingerprint);
   }

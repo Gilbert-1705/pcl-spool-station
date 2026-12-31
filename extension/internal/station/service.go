@@ -199,9 +199,20 @@ func (s *Service) record(ctx context.Context, id string) (Record, error) {
 		return rec, err
 	}
 
-	err = json.Unmarshal(raw, &rec)
+	if json.Unmarshal(raw, &rec) != nil {
+		return Record{}, errBadRecord
+	}
 
-	return rec, err
+	return rec, nil
+}
+
+// errBadRecord is a stored station record that cannot be read as one.
+var errBadRecord = errors.New("station: the stored station is damaged")
+
+// unread tells whether a record may be there but the store did not give it,
+// as opposed to one that is missing or damaged and may be written anew.
+func unread(err error) bool {
+	return err != nil && !errors.Is(err, ErrNoRecord) && !errors.Is(err, errBadRecord)
 }
 
 func (s *Service) putJSON(ctx context.Context, key string, v any) error {
@@ -254,6 +265,7 @@ func (s *Service) Handler() http.Handler {
 
 	mux.HandleFunc("GET /stations", s.pageStations)
 	mux.HandleFunc("PATCH /stations/{id}", s.pageRename)
+	mux.HandleFunc("DELETE /stations/{id}", s.pageForget)
 	mux.HandleFunc("POST /stations/{id}/select", s.pageSelect)
 	mux.HandleFunc("POST /stations/{id}/pair", s.pagePair)
 	mux.HandleFunc("DELETE /stations/{id}/pair", s.pageUnpair)

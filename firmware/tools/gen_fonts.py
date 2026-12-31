@@ -5,11 +5,13 @@
 #
 # Sources: Montserrat Medium and Font Awesome 5 as LVGL ships them in
 # scripts/built_in_font of lvgl v8.3.11 (both SIL Open Font License 1.1).
-# Needs node/npx; the fonts are generated once into src/ui/fonts/.
+# Needs node; lv_font_conv is downloaded and checked against its hash. The fonts are generated once into src/ui/fonts/.
 # Also runs on its own (python3 tools/gen_fonts.py), for the screen simulator.
 import hashlib
 import os
+import shutil
 import subprocess
+import tarfile
 import urllib.request
 
 try:
@@ -20,6 +22,10 @@ except NameError:  # run on its own
 
 LVGL = "https://raw.githubusercontent.com/lvgl/lvgl/v8.3.11/scripts/built_in_font/"
 CONV = "lv_font_conv@1.5.2"
+# The npm package of the converter. It carries all its dependencies, so this
+# one SHA-256 covers everything that runs.
+CONV_URL = "https://registry.npmjs.org/lv_font_conv/-/lv_font_conv-1.5.2.tgz"
+CONV_SHA256 = "f320bf3e54aec569b0144da32b5ad8e5ac5d98abac64bd4f26ebdc62068c709d"
 # SHA-256 of the files at lvgl v8.3.11. A download with another hash is
 # refused, so a changed or replaced file never ends up in the firmware.
 SOURCES = {
@@ -53,23 +59,50 @@ def sha256(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def fetch(name):
-    want = SOURCES[name]
+def fetch(name, url=None, want=None):
+    url = url or LVGL + name
+    want = want or SOURCES[name]
     os.makedirs(CACHE, exist_ok=True)
     path = os.path.join(CACHE, name)
     if os.path.exists(path) and sha256(path) == want:
         return path
     print("pss fonts: downloading", name)
     part = path + ".part"
-    # The address is a constant pinned to a release tag and the name comes
-    # from SOURCES; the file is checked against its hash before use.
-    urllib.request.urlretrieve(LVGL + name, part)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+    # The address is a constant pinned to a version and the name comes from
+    # this file; the download is checked against its hash before use.
+    urllib.request.urlretrieve(url, part)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
     got = sha256(part)
     if got != want:
         os.remove(part)
         raise SystemExit("pss fonts: %s has SHA-256 %s, expected %s" % (name, got, want))
     os.replace(part, path)
     return path
+
+
+def unpack(archive, dest):
+    """Writes the folders and plain files of a package below dest. Links and
+    other special entries are left out, a path outside dest is refused."""
+    root = os.path.realpath(dest)
+    with tarfile.open(archive) as tar:
+        for member in tar:
+            target = os.path.realpath(os.path.join(root, member.name))
+            if os.path.commonpath([root, target]) != root:
+                raise SystemExit("pss fonts: unsafe path in package: %s" % member.name)
+            if member.isdir():
+                os.makedirs(target, exist_ok=True)
+            elif member.isfile():
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with tar.extractfile(member) as src, open(target, "wb") as out:
+                    shutil.copyfileobj(src, out)
+
+
+def converter():
+    """The path of lv_font_conv, unpacked anew from the checked package."""
+    archive = fetch("lv_font_conv-1.5.2.tgz", CONV_URL, CONV_SHA256)
+    dest = os.path.join(CACHE, "lv_font_conv-1.5.2")
+    shutil.rmtree(dest, ignore_errors=True)
+    unpack(archive, dest)
+    return os.path.join(dest, "package", "lv_font_conv.js")
 
 
 def main():
@@ -87,9 +120,10 @@ def main():
         return
     text = fetch("Montserrat-Medium.ttf")
     icons = fetch("FontAwesome5-Solid+Brands+Regular.woff")
+    conv = converter()
     for name, size, full in missing:
         ranges = full if isinstance(full, str) else (TEXT if full else "0x20,0x2C-0x39,0x67")
-        cmd = ["npx", "-y", CONV, "--no-compress", "--no-prefilter", "--bpp", "4", "--size", str(size),
+        cmd = ["node", conv, "--no-compress", "--no-prefilter", "--bpp", "4", "--size", str(size),
                "--font", text, "-r", ranges]
         if full is True:
             cmd += ["--font", icons, "-r", SYMBOLS]

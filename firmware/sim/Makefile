@@ -5,7 +5,7 @@
 #   make clean      remove the build (keeps the fetched sources)
 #
 # Needs git, a C/C++ compiler, make, zlib (headers) and, for the fonts, node
-# with npx and python3. LVGL and ArduinoJson are fetched at the versions the
+# and python3. LVGL and ArduinoJson are fetched at the versions the
 # firmware uses and checked against their commits.
 
 FW      := ..

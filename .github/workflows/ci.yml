@@ -111,7 +111,8 @@ jobs:
       - name: Install PlatformIO
         run: |
           python3 -m venv "$RUNNER_TEMP/pio-venv"
-          "$RUNNER_TEMP/pio-venv/bin/python" -m pip install "platformio==6.1.19"
+          "$RUNNER_TEMP/pio-venv/bin/python" -m pip install \
+            --require-hashes --only-binary :all: -r firmware/tools/pio-requirements.txt
           echo "$RUNNER_TEMP/pio-venv/bin" >> "$GITHUB_PATH"
 
       - name: Built-in languages and skins are generated

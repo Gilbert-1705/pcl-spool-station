@@ -204,7 +204,13 @@ func (s *Service) pageUnselect(w http.ResponseWriter, r *http.Request) {
 // A station not paired, or paired before pairings named a person, may be
 // changed by anyone who operates the module, as it may be paired by anyone.
 func (s *Service) mayChange(w http.ResponseWriter, r *http.Request, id string) bool {
-	p, ok := s.pairing(r.Context(), id)
+	p, ok, err := s.pairing(r.Context(), id)
+	if err != nil {
+		pairingFailed(w)
+
+		return false
+	}
+
 	if !ok || p.PairedBy == "" || p.PairedBy == routesapi.PrincipalOf(r) {
 		return true
 	}

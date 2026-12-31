@@ -56,6 +56,8 @@
   "error.station/BAD_FILE": "Die Datei ist so nicht verwendbar: {detail}",
   "pair.paired": "gekoppelt",
   "pair.not_paired": "nicht gekoppelt",
+  "pair.unknown": "Kopplung unbekannt",
+  "pair.forget": "Aus der Liste entfernen",
   "pair.enter": "Die Station zeigt einen Kopplungscode. Hier eingeben:",
   "pair.code": "Kopplungscode",
   "pair.pair": "Koppeln",
