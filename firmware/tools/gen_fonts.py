@@ -79,13 +79,29 @@ def fetch(name, url=None, want=None):
     return path
 
 
+def unpack(archive, dest):
+    """Writes the folders and plain files of a package below dest. Links and
+    other special entries are left out, a path outside dest is refused."""
+    root = os.path.realpath(dest)
+    with tarfile.open(archive) as tar:
+        for member in tar:
+            target = os.path.realpath(os.path.join(root, member.name))
+            if os.path.commonpath([root, target]) != root:
+                raise SystemExit("pss fonts: unsafe path in package: %s" % member.name)
+            if member.isdir():
+                os.makedirs(target, exist_ok=True)
+            elif member.isfile():
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with tar.extractfile(member) as src, open(target, "wb") as out:
+                    shutil.copyfileobj(src, out)
+
+
 def converter():
     """The path of lv_font_conv, unpacked anew from the checked package."""
     archive = fetch("lv_font_conv-1.5.2.tgz", CONV_URL, CONV_SHA256)
     dest = os.path.join(CACHE, "lv_font_conv-1.5.2")
     shutil.rmtree(dest, ignore_errors=True)
-    with tarfile.open(archive) as tar:
-        tar.extractall(dest, filter="data")
+    unpack(archive, dest)
     return os.path.join(dest, "package", "lv_font_conv.js")
 
 
